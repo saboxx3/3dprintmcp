@@ -17,12 +17,26 @@ Bu skill, kullanıcının fikrinden ve malzeme listesinden (BOM) başlayarak Aut
 
 ## Alt Skill Ağacı
 
-Aşağıdaki uzman alt skill'ler bu orkestratör tarafından sırasıyla devreye alınır:
+Aşağıdaki uzman alt skill'ler bu orkestratör tarafından devreye alınır:
 
 1. **Ölçü & Datasheet Çözümleme:** `fs360-bom-datasheet-resolver` (`../fs360-bom-datasheet-resolver/SKILL.md`)
 2. **FDM Üretilebilirlik (DfAM) Kuralları:** `fs360-fdm-dfam-rules` (`../fs360-fdm-dfam-rules/SKILL.md`)
 3. **Fusion 360 Parametrik Modelleme:** `fs360-parametric-cad-builder` (`../fs360-parametric-cad-builder/SKILL.md`)
 4. **Kesit Analizi, Kalite Kontrol & Dışa Aktarım:** `fs360-qa-orient-export` (`../fs360-qa-orient-export/SKILL.md`)
+5. **Mevcut Baskı & Model Analizi:** `fs360-existing-print-analyzer` (`../fs360-existing-print-analyzer/SKILL.md`)
+6. **Test Baskısı & Kalibrasyon Mastarı Üretici:** `fs360-test-print-generator` (`../fs360-test-print-generator/SKILL.md`)
+7. **Hazır Model Remixleme:** `fs360-model-remixer` (`../fs360-model-remixer/SKILL.md`)
+
+---
+
+## Çalışma Modu Yönlendiricisi
+
+Kullanıcı isteğine göre ilgili modu seç:
+
+- **Mod 1 — Sıfırdan BOM Tabanlı Yeni Tasarım (Varsayılan):** Aşağıdaki Faz 0–6 akışını uygula; büyük/uzun baskılarda Faz 5 sonunda `fs360-test-print-generator` ile 10–15 dakikalık doğrulama kuponu öner.
+- **Mod 2 — Mevcut Model / Basılmış Parça Analizi ve Revizyonu:** Kullanıcı açık Fusion 360 modelini, STL/STEP dosyasını veya basılmış fiziksel bir parçayı analiz edip düzeltmek istiyorsa doğrudan `fs360-existing-print-analyzer` skill'ini uygula; CAD revizyonu sonrası `fs360-test-print-generator` ile sadece değişen bölgeden test kuponu üret.
+- **Mod 3 — Doğrudan Test Baskısı / Kalibrasyon Kartı Üretimi:** Kullanıcı yazıcı/filament toleranslarını veya M3 donanımını test etmek ya da açık modelden hızlı test kesiti almak istiyorsa doğrudan `fs360-test-print-generator` skill'ini uygula.
+- **Mod 4 — Hazır Model Remixleme / Uyarlama (`STL / 3MF / OBJ / STEP`):** Kullanıcı elindeki veya internetten indirdiği hazır bir modele yeni montaj ayağı (2020 profil, VESA, Skadis, Keyhole, GoPro), yeni port/insert yuvası eklemek, delikleri bozmadan boyunu uzatmak veya tablaya sığması için pimli bölmek istiyorsa `fs360-model-remixer` skill'ini uygula.
 
 ---
 

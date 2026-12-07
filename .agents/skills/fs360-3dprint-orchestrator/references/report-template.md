@@ -36,6 +36,16 @@ Fusion 360 modellemesi, kesit/çakışma kontrolü ve baskı yönü dışa aktar
 | `<Enclosure_Base>` | `<Dış taban düzlemi tablaya>` | `<4 duvar / 5 üst-alt>` | `<20% Gyroid>` | `<Yok (Desteksiz)>` |
 | `<Enclosure_Lid>` | `<Üst dış yüzey ters olarak tablaya>` | `<4 duvar / 5 üst-alt>` | `<20% Gyroid>` | `<Yok (Desteksiz)>` |
 
+## 5.5. Test Baskısı (Doğrulama Kuponu — Önerilen)
+- **Üretilen Test Kuponu:** `<Örn. Corner_Fit_Base_TEST.3mf / PCB_Footprint_TEST.3mf veya Maker_FDM_Fit_Gauge.3mf>`
+- **Tahmini Test Süresi / Gramajı:** `<~12 dk / ~6 g>`
+- **Kontrol Kriteri:** `<Tam baskıya geçmeden önce vida/insert oturması ve kapak geçme sıkılığı bu kupon üzerinde doğrulanmalıdır.>`
+
+## 5.6. Remix Özeti & Lisans Notu (Yalnızca Hazır Model Remixlendiyse)
+- **Kaynak Model & Orijinal Boyut:** `<Dosya / URL — Orijinal X x Y x Z mm>`
+- **Yapılan Remix Değişiklikleri:** `<Örn. Eski Micro-USB kapatıldı -> USB-C 13.5x8.0 mm açıldı; alta 2020 sigma tırnağı aşılandı / X ekseninde deliksiz +15 mm uzatıldı.>`
+- **Lisans / Atıf Uyarısı:** `<Varsa Creative Commons atıf gereksinimi veya ND kısıtı notu>`
+
 ## 6. Dışa Aktarılan Üretim Dosyaları
 - **Baskı Dosyaları (Baskı Yönüne Yatırılmış):**
   - `<Tam dosya yolu .3mf>`

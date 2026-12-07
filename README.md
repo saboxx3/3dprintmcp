@@ -1,6 +1,6 @@
 # Fusion 360 MCP 3D Baskı Modelleme Skill Ağacı (FDM)
 
-Bu depo, yapay zeka ajanlarının **`autodesk-fusion` MCP** sunucusu aracılığıyla Autodesk Fusion 360 üzerinde **yalnızca FDM (PLA, PETG, ABS, ASA)** yazıcılara uygun, resmi ölçülere dayalı, parametrik ve üretime hazır 3D baskı modelleri tasarlamasını sağlayan modüler bir Antigravity Skill Ağacı içerir.
+Bu depo, yapay zeka ajanlarının **`autodesk-fusion` MCP** sunucusu aracılığıyla Autodesk Fusion 360 üzerinde **yalnızca FDM (PLA, PETG, ABS, ASA)** yazıcılara uygun, resmi ölçülere dayalı, parametrik ve üretime hazır 3D baskı modelleri tasarlamasını, mevcut modelleri analiz etmesini, **hazır modelleri (STL/3MF/STEP) remixlemesini** ve hızlı test baskıları üretmesini sağlayan modüler bir Antigravity Skill Ağacı içerir.
 
 ---
 
@@ -8,26 +8,33 @@ Bu depo, yapay zeka ajanlarının **`autodesk-fusion` MCP** sunucusu aracılığ
 
 ```mermaid
 flowchart TD
-    U["Kullanıcı İsteği (Konsept + BOM)"] --> P0["Faz 0: Konsept ve BOM Ön Kontrolü"]
-    P0 --> P1["Faz 1: Hibrit Resmi Ölçü Çözümleme<br/>(Standart Tablo + Fusion Electronics + Datasheet Search)"]
-    P1 --> P2["Faz 2: Dinamik 5–10 Soru Kapısı<br/>(Detay Tamlık Matrisi Puanına Göre)"]
-    P2 -->|"HARD GATE: Kullanıcı Onayı"| P3["Faz 3: FDM DfAM Kuralları<br/>(PLA / PETG / ABS / ASA Tolerans & Baskı Yönü)"]
-    P3 --> P4["Faz 4: Parametrik CAD İnşası<br/>(User Parameters + Reference_BOM + Artımlı Script)"]
-    P4 --> P5["Faz 5: Çakışma, Kesit Analizi & Baskı Yönü Export<br/>(analyzeInterference + SectionAnalyses + STL/3MF/STEP)"]
-    P5 --> P6["Faz 6: Özet BOM, Kaynakça & Slicer Raporu"]
+    U["Kullanıcı İsteği"] --> R{"Çalışma Modu"}
+    R -->|"Mod 1: Yeni Tasarım"| P0["Faz 0–1: Konsept + Hibrit Resmi Ölçü<br/>(Standart Tablo + Electronics MCP + Datasheet)"]
+    P0 --> P2["Faz 2: Dinamik 5–10 Soru Kapısı<br/>(HARD GATE: Kullanıcı Onayı)"]
+    P2 --> P3["Faz 3–4: FDM DfAM + Parametrik CAD<br/>(User Parameters + Reference_BOM)"]
+    P3 --> P5["Faz 5: Çakışma, Kesit & Baskı Yönü Export<br/>(STL / 3MF / STEP)"]
+    P5 --> T1["İsteğe Bağlı: 15 dk Kesit Test Kuponu"]
+
+    R -->|"Mod 2: Mevcut Model / Baskı Analizi"| A1["fs360-existing-print-analyzer<br/>(45° Çıkıntı, Delik, Temas & Kumpas Teşhisi)"]
+    A1 --> T1
+
+    R -->|"Mod 3: Doğrudan Test Baskısı"| T2["fs360-test-print-generator<br/>(Kesit Kuponu veya Maker FDM + M3 Test Mastarı)"]
+
+    R -->|"Mod 4: Hazır Model Remixleme"| M1["fs360-model-remixer<br/>(Birim Kontrolü, Mesh->BRep, Mount Grafting, Pimli Bölme)"]
+    M1 --> A1
 ```
 
 ---
 
-## Skill Ağacı Yapısı
+## Skill Ağacı ve Test Yapısı
 
 ```text
 .agents/skills/
-├── fs360-3dprint-orchestrator/          # Ana orkestratör (6 fazlı iş akışı ve kapılar)
+├── fs360-3dprint-orchestrator/          # Ana orkestratör (4 mod + 6 fazlı iş akışı)
 │   ├── SKILL.md
 │   └── references/
 │       ├── intake-question-rubric.md    # 10 kriterli detay puanlama -> 5..10 soru seçimi
-│       └── report-template.md           # Standart Türkçe BOM + Slicer teslimat raporu
+│       └── report-template.md           # Standart Türkçe BOM + Test + Remix + Slicer raporu
 ├── fs360-bom-datasheet-resolver/        # Hibrit resmi ölçü ve standart parça çözücü
 │   ├── SKILL.md
 │   └── references/
@@ -42,34 +49,56 @@ flowchart TD
 │   ├── SKILL.md
 │   └── scripts/
 │       └── fusion_parametric_bootstrap.py
-└── fs360-qa-orient-export/              # Çakışma testi, kesit analizi ve baskı yönü export
+├── fs360-qa-orient-export/              # Çakışma testi, kesit analizi ve baskı yönü export
+│   ├── SKILL.md
+│   └── scripts/
+│       ├── fusion_qa_and_section.py
+│       └── fusion_orient_and_export.py
+├── fs360-existing-print-analyzer/       # Mevcut CAD/STL ve basılmış parça analizörü
+│   ├── SKILL.md
+│   ├── references/
+│   │   └── physical-print-diagnosis-matrix.md
+│   └── scripts/
+│       └── fusion_existing_model_analyzer.py
+├── fs360-test-print-generator/          # Modele özel kesit kuponu & M3/geçme test mastarı
+│   ├── SKILL.md
+│   ├── references/
+│   │   └── test-coupon-strategies.md
+│   └── scripts/
+│       ├── fusion_slice_test_coupon.py
+│       └── fusion_maker_test_gauge.py
+└── fs360-model-remixer/                 # Hazır STL/3MF/OBJ/STEP remixleme ve uyarlama
     ├── SKILL.md
+    ├── references/
+    │   └── remix-operations-catalog.md  # Defeature, Split-Stretch, 2020/VESA/Skadis/GoPro, Pimli Bölme
     └── scripts/
-        ├── fusion_qa_and_section.py
-        └── fusion_orient_and_export.py
+        ├── fusion_remix_import_and_prep.py
+        └── fusion_remix_split_and_dowel.py
+
+tests/
+├── validate_skill_tree.py               # YAML, link, AST, zero-try/except ve gizlilik testi
+├── sample_stl_audit.py                  # Bağımsız STL FDM analiz aracı + --demo sentetik test
+├── test_stl_remix_ops.py                # Bağımsız STL hizalama, birim kontrolü & delik-koruyucu uzatma testi
+└── test_prompts_and_cases.md            # Ajanı tüm modlarda denemek için 8 hazır Türkçe test istemi
 ```
 
 ---
 
-## Temel Tasarım İlkeleri
+## Hızlı Doğrulama ve Yerel Testler
 
-1. **Konsept + BOM Doğrulaması:** Kullanıcı projenin konseptini söylemezse ajan ilk olarak ne tasarlandığını ve nasıl kullanılacağını sorar.
-2. **Sıfır Ölçü Uydurma (Hibrit Kaynak):** Standart donanımlar (M2–M8 ISO vidalar, somunlar, heat-set insert'ler, rulmanlar, NEMA motorlar, 2020/2040 profiller, orijinal RPi/Uno) doğrulanmış yerel tablolardan; ticari modül/kart/ekran/sensörler üretici resmi datasheet aramasından (`search_web`) veya açık Fusion Electronics PCB belgesinden alınır. Belirsiz varyantlar (ör. 30-pin vs 38-pin ESP32) kullanıcıya sorulur.
-3. **Detaya Göre 5–10 Dinamik Soru:**
-   - **Çok detaylı istem (8–10 kriter dolu):** Tam **5 soru** (ince tolerans, kablo yönü, estetik vb.).
-   - **Orta detaylı istem (5–7 kriter dolu):** **6–7 soru**.
-   - **Kısa/genel istem (0–4 kriter dolu):** **8–10 soru**.
-4. **FDM Odaklı Mühendislik:** Baskı yönü (`Z = 0`), nozzle katı duvar (`wall_t`), katman katı taban (`floor_t`), 45° desteksiz pahlar, fil ayağı koruması, kademeli kurban köprüler (`sacrificial bridge`) ve malzeme-özel geçme toleransları.
-5. **Bozulmayan Montaj & Doğrulanmış Çıktı:** `Reference_BOM` ile sıfır çakışma (`analyzeInterference`), `SectionAnalyses` ile kesit kontrolü ve `Print_Plate_Export` bileşeni üzerinden baskı yönüne yatırılmış `.stl`, `.3mf` ve `.step` dışa aktarımı.
+Depodaki yapısal bütünlüğü, bağımsız STL analiz motorunu ve STL remix işlemlerini Fusion 360 açmadan test etmek için:
 
----
+```bash
+python -B tests/validate_skill_tree.py
+python -B tests/sample_stl_audit.py --demo
+python -B tests/test_stl_remix_ops.py --demo
+```
 
-## Örnek Kullanım Senaryoları
+Elindeki herhangi bir `.stl` dosyasını yerel olarak denetlemek veya `Z = 0` merkezine oturtup uzatmak için:
 
-- **Az detaylı istek (9–10 soru tetikler):**
-  > *"Elimde ESP32 DevKit, 0.96 OLED ve DHT22 sensör var. Fusion 360'ta bir şey çizelim."*
-  *(Ajan önce resmi ölçüleri kontrol eder, ESP32/OLED varyant belirsizliklerini yakalar, ardından konsept, filament, nozzle, montaj ve port yönleri için ~9–10 soru sorar.)*
+```bash
+python -B tests/sample_stl_audit.py modelim.stl
+python -B tests/test_stl_remix_ops.py modelim.stl --stretch-x 15 --out remixed.stl
+```
 
-- **Çok detaylı istek (5 soru tetikler):**
-  > *"2020 sigma profile bağlanan, NEMA 17 (40mm gövde) motorlu bir filament sarıcı braketi istiyorum. PETG, 0.4 mm nozzle, 0.20 mm katmanla basacağım. 2020 profile iki adet M5 T-somun ile bağlanacak, motorda 4x M3 imbus vida kullanacağım, kablo arkadan çıkacak."*
-  *(Ajan NEMA 17 ve M5/M3 resmi ölçülerini alır; konsept ve malzeme zaten net olduğu için yalnızca ince tolerans, kablo gerilim azaltıcı, sıcaklık/havalandırma boşluğu, yüzey pahı ve çıktı formatı hakkında tam 5 net soru sorar.)*
+Ajanı Fusion 360 MCP üzerinde denemek için 8 hazır istem senaryosu: `tests/test_prompts_and_cases.md`.
