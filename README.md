@@ -92,11 +92,7 @@ flowchart TD
         └── fusion_remix_split_and_dowel.py
 
 tests/
-<<<<<<< Updated upstream
-├── validate_skill_tree.py               # YAML/description, link, script referansı, AST, zero-try/except, iç içe bileşen filtresi ve gizlilik testi
-=======
-├── validate_skill_tree.py               # YAML, link, AST, zero-try/except, zorunlu malzeme & gizlilik testi
->>>>>>> Stashed changes
+├── validate_skill_tree.py               # YAML/description, link, script referansı, AST, zero-try/except, iç içe bileşen filtresi, zorunlu malzeme & gizlilik testi
 ├── sample_stl_audit.py                  # Bağımsız STL FDM analiz aracı + --demo sentetik test
 ├── test_stl_remix_ops.py                # Bağımsız STL hizalama, birim kontrolü & delik-koruyucu uzatma testi
 ├── test_structural_calc.py              # Bağımsız FDM mukavemet, creep ve emniyet katsayısı hesaplayıcısı

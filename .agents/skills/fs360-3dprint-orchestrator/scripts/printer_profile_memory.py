@@ -28,6 +28,8 @@ DEFAULT_PROFILE_PATH = pathlib.Path.home() / ".fs360_3dprint" / "printer_profile
 
 # Populer seriler -> genel 4 ozellik: (anahtar_kelimeler, bed_xyz_mm, enclosure, tier)
 GENERAL_MODEL_HINTS = (
+    # SIRA ONEMLI: daha ozel adlar (Max/Plus) genel seriden ONCE gelmeli,
+    # aksi halde "Neptune 4 Max" -> "neptune 4" ile eslesip yanlis tabla alir.
     (("a1 mini", "a1-mini"), (180.0, 180.0, 180.0), "open", "modern_calibrated"),
     (("x1c", "x1e", "x1", "p1s", "p1p", "p2"), (256.0, 256.0, 256.0), "enclosed", "modern_calibrated"),
     (("bambu a1", "bambu lab a1"), (256.0, 256.0, 256.0), "open", "modern_calibrated"),
@@ -39,8 +41,12 @@ GENERAL_MODEL_HINTS = (
     (("k2 plus",), (350.0, 350.0, 350.0), "enclosed", "modern_calibrated"),
     (("k1 max",), (300.0, 300.0, 300.0), "enclosed", "modern_calibrated"),
     (("k1c", "k1"), (220.0, 220.0, 250.0), "enclosed", "modern_calibrated"),
+    (("ender 3 v3 plus", "ender-3 v3 plus"), (300.0, 300.0, 330.0), "open", "modern_calibrated"),
+    (("neptune 4 max",), (420.0, 420.0, 480.0), "open", "modern_calibrated"),
+    (("neptune 4 plus",), (320.0, 320.0, 385.0), "open", "modern_calibrated"),
+    (("kobra max", "kobra 2 max"), (400.0, 400.0, 450.0), "open", "standard_classic"),
     (("ender 3 v3", "ender-3 v3", "ender 3 ke", "neptune 4"), (220.0, 220.0, 250.0), "open", "modern_calibrated"),
-    (("cr-10", "cr10", "neptune 4 max", "kobra max"), (300.0, 300.0, 400.0), "open", "standard_classic"),
+    (("cr-10", "cr10"), (300.0, 300.0, 400.0), "open", "standard_classic"),
     (("ender 3", "ender-3", "aquila", "kobra"), (220.0, 220.0, 250.0), "open", "standard_classic"),
     (("qidi plus 4", "plus4"), (305.0, 305.0, 280.0), "enclosed", "modern_calibrated"),
     (("q1 pro",), (245.0, 245.0, 240.0), "enclosed", "modern_calibrated"),
@@ -60,6 +66,23 @@ TIER_DEFAULTS = {
         "elephant_chamfer_mm": 0.55,
     },
 }
+
+
+# fusion_parametric_bootstrap.py MATERIAL_FITS_MM ile ayni taban (0.4 mm nozzle, tek taraf)
+MATERIAL_BASE_FIT_SLIP_MM = {"PLA": 0.20, "PETG": 0.25, "ABS": 0.28, "ASA": 0.28}
+# Yazici sinifinin malzeme tabanina ekledigi pay
+TIER_FIT_SLIP_OFFSET_MM = {"modern_calibrated": 0.00, "standard_classic": 0.05}
+
+
+def recommended_fit_slip(profile: dict, material: str) -> float:
+    """Tek kural: kalibre edilmis deger > malzeme tabani + sinif farki + nozzle farki > sinif varsayilani."""
+    if profile.get("fit_slip_calibrated"):
+        return float(profile["fit_slip_mm"])
+    base = MATERIAL_BASE_FIT_SLIP_MM.get(material.strip().upper())
+    if base is None:
+        return float(profile["fit_slip_mm"])
+    nozzle_extra = 0.05 if profile.get("nozzle_dia_mm", 0.4) >= 0.6 else 0.0
+    return round(base + TIER_FIT_SLIP_OFFSET_MM[profile["tier"]] + nozzle_extra, 3)
 
 
 def infer_general_specs(model_name: str):
@@ -123,6 +146,8 @@ def save_profile(
         "tier": final_tier,
         "nozzle_dia_mm": float(nozzle_mm),
         "fit_slip_mm": float(final_slip),
+        # True: deger Maker_FDM_Fit_Gauge ile kullanicinin yazicisinda olculdu -> malzeme tablosunu ezer
+        "fit_slip_calibrated": fit_slip_mm is not None,
         "fit_press_mm": float(final_press),
         "elephant_chamfer_mm": float(base["elephant_chamfer_mm"]),
     }
@@ -170,7 +195,11 @@ def check_part_against_profile(profile: dict, material: str, size_xyz: list) -> 
         "enclosure": profile["enclosure"],
         "recommended_params": {
             "nozzle_dia_mm": profile["nozzle_dia_mm"],
-            "fit_slip_mm": profile["fit_slip_mm"],
+            "fit_slip_mm": recommended_fit_slip(profile, material),
+            "fit_slip_source": (
+                "calibrated" if profile.get("fit_slip_calibrated")
+                else ("material+tier" if material.strip().upper() in MATERIAL_BASE_FIT_SLIP_MM else "tier_default")
+            ),
             "fit_press_mm": profile["fit_press_mm"],
             "elephant_chamfer_mm": profile["elephant_chamfer_mm"],
         },
@@ -178,11 +207,16 @@ def check_part_against_profile(profile: dict, material: str, size_xyz: list) -> 
     }
 
 
+OVERWRITE_EXISTING = False  # True: mevcut Fusion parametrelerini profil degerleriyle ez
+
+
 def upsert_param(user_params, name: str, val_mm: float, comment: str):
-    """Fusion 360 UserParameter günceller veya ekler."""
+    """Fusion 360 UserParameter ekler; mevcutsa yalnizca OVERWRITE_EXISTING ise gunceller."""
     expr = f"{val_mm:.3f} mm"
     existing = user_params.itemByName(name)
     if existing is not None:
+        if not OVERWRITE_EXISTING:
+            return existing
         existing.expression = expr
         existing.comment = comment
         return existing
@@ -210,8 +244,10 @@ def run(_context: str):
     up = design.userParameters
     bx, by, bz = profile["bed_xyz_mm"]
     upsert_param(up, "nozzle_dia", profile["nozzle_dia_mm"], f"Yazici ({profile['model']}) nozzle capi")
-    upsert_param(up, "fit_slip", profile["fit_slip_mm"], f"Yazici sinifi ({profile['tier']}) kayar gecme")
-    upsert_param(up, "fit_press", profile["fit_press_mm"], f"Yazici sinifi ({profile['tier']}) siki gecme")
+    # Gecme toleranslari malzemeye baglidir (bootstrap belirler); burada yalnizca
+    # kullanicinin yazicisinda olculmus (kalibre) deger varsa yazilir.
+    if profile.get("fit_slip_calibrated"):
+        upsert_param(up, "fit_slip", profile["fit_slip_mm"], f"Kalibre ({profile['model']}) kayar gecme")
     upsert_param(up, "elephant_chamfer", profile["elephant_chamfer_mm"], "Taban fil ayagi pahi")
     upsert_param(up, "bed_x", bx, "Yazici tabla X siniri")
     upsert_param(up, "bed_y", by, "Yazici tabla Y siniri")

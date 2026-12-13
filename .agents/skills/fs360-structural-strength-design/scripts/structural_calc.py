@@ -43,7 +43,8 @@ def evaluate_cantilever(
     sustained: bool = False,
 ) -> dict:
     """Konsol kiriş eğilmesi, sehim, sünme (creep) ve delik kenar yırtılmasını hesaplar."""
-    mat_key = material.upper().replace(" ", "_")
+    mat_key = material.strip().upper().replace(" ", "_")
+    mat_key = {"PETG_CF": "PETG-CF", "PETGCF": "PETG-CF", "TOUGHPLA": "TOUGH_PLA"}.get(mat_key, mat_key)
     if mat_key not in FDM_MATERIALS:
         raise ValueError(f"Bilinmeyen malzeme: {material}. Secenekler: {sorted(FDM_MATERIALS)}")
 

@@ -6,7 +6,10 @@ description: >-
   notch/fillet stress relief, PLA creep prevention, edge tear-out margins,
   washer/compression-limiter bosses, Z-axis through-bolt spines, and ribs/gussets).
   Requires confirming the exact filament material with the user before sizing
-  or reinforcing any load-bearing part.
+  or reinforcing any load-bearing part. Use in orchestrator Phase 3/5 for any
+  bracket, hook, mount, hinge or part that carries load, screw preload or
+  vibration (Turkish: "dayanıklı", "kırılmasın", "yük taşıyacak", "kg taşıyacak",
+  "mukavemet", "braket", "askı").
 ---
 
 # Gerçek FDM Mukavemet ve Dayanıklı Tasarım Skill'i

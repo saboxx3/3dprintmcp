@@ -13,7 +13,22 @@ import adsk.core
 import adsk.fusion
 
 
-EXCLUDED_PREFIXES = ("Reference_BOM", "Print_Plate_Export", "Test_Coupons_Export", "Original_Reference")
+EXCLUDED_PREFIXES = (
+    "Reference_BOM",
+    "Original_Reference",
+    "Print_Plate_Export",
+    "Test_Coupons_Export",
+    "Remix_Output_Export",
+    "Maker_FDM_Fit_Gauge",
+)
+
+
+def path_has_prefix(occ: adsk.fusion.Occurrence, prefixes: tuple) -> bool:
+    """Occurrence yolundaki herhangi bir segment oneke uyuyorsa True (ic ice bilesenler dahil)."""
+    for seg in occ.fullPathName.split("+"):
+        if seg.startswith(prefixes):
+            return True
+    return False
 
 
 def collect_printable_bodies(root_comp: adsk.fusion.Component):
@@ -24,13 +39,12 @@ def collect_printable_bodies(root_comp: adsk.fusion.Component):
         if b.isSolid:
             bodies.append((root_comp.name, b))
     for occ in root_comp.allOccurrences:
-        cname = occ.component.name
-        if cname.startswith(EXCLUDED_PREFIXES):
+        if path_has_prefix(occ, EXCLUDED_PREFIXES):
             continue
         for j in range(occ.bRepBodies.count):
             b = occ.bRepBodies.item(j)
-            if b.isSolid:
-                bodies.append((cname, b))
+            if b.isSolid and b.isVisible:
+                bodies.append((occ.name, b))
     return bodies
 
 

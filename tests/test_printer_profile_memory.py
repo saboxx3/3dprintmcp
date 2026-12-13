@@ -66,6 +66,18 @@ def run_demo() -> int:
         assert custom["bed_xyz_mm"] == [320.0, 320.0, 300.0]
         assert custom["fit_slip_mm"] == 0.16
 
+        # 5) Ozel adlar genel seriden once eslesmeli (Neptune 4 Max != Neptune 4)
+        assert ppm.infer_general_specs("Elegoo Neptune 4 Max")["bed_xyz_mm"] == [420.0, 420.0, 480.0]
+        assert ppm.infer_general_specs("Elegoo Neptune 4")["bed_xyz_mm"] == [220.0, 220.0, 250.0]
+
+        # 6) Tek tolerans kurali: kalibre > malzeme + sinif farki
+        chk_cal = ppm.check_part_against_profile(custom, "PETG", [50.0, 50.0, 50.0])
+        assert chk_cal["recommended_params"]["fit_slip_mm"] == 0.16
+        assert chk_cal["recommended_params"]["fit_slip_source"] == "calibrated"
+        e3_petg = ppm.check_part_against_profile(e3, "PETG", [50.0, 50.0, 50.0])
+        assert e3_petg["recommended_params"]["fit_slip_mm"] == 0.35  # 0.25 + 0.05 sinif + 0.05 nozzle
+        assert p1s["fit_slip_calibrated"] is False
+
         print("=== YAZICI PROFILI HAFIZASI DEMO RAPORU ===")
         print(f"  1. P1S Kaydi       : {p1s['bed_xyz_mm']} | {p1s['enclosure']} | fit_slip={p1s['fit_slip_mm']} mm")
         print(f"  2. Ender 3 V2 (0.6): {e3['bed_xyz_mm']} | {e3['enclosure']} | fit_slip={e3['fit_slip_mm']} mm | uyari={len(chk_warn['warnings'])}")
