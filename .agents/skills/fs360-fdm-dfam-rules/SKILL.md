@@ -5,7 +5,9 @@ description: >-
   FDM 3D printers (PLA, PETG, ABS, ASA). Covers build orientation, nozzle/layer
   quantization, 45-degree supportless geometry, horizontal/vertical hole
   compensation, elephant-foot chamfers, single-point shrinkage compensation, and
-  FDM joinery recipes.
+  FDM joinery recipes. Use in orchestrator Phase 3, or whenever choosing wall
+  thickness, clearances, hole sizes, print orientation, snap-fits or inserts
+  (Turkish: "tolerans", "boşluk", "duvar kalınlığı", "desteksiz", "geçme").
 ---
 
 # FDM 3D Baskı Tasarım Kuralları (Yalnızca FDM: PLA, PETG, ABS, ASA)
@@ -52,5 +54,5 @@ Bu skill, Fusion 360'ta çizilecek her gövdenin **desteksiz veya minimum destek
 
 ## Referans Dokümanlar
 
-- Malzeme bazlı geçme toleransları ve sıcaklık limitleri: [material-tolerance-matrix.md](./references/material-tolerance-matrix.md)
+- Malzeme bazlı geçme toleransları ve sıcaklık limitleri: [material-tolerance-matrix.md](./references/material-tolerance-matrix.md) — `fusion_parametric_bootstrap.py` içindeki `MATERIAL_FITS_MM` tablosu bu matrisle aynıdır; birini değiştirirsen diğerini de güncelle.
 - Heat-set insert, somun tuzağı, kapak dudağı, snap-fit ve havalandırma tarifleri: [fdm-joinery-and-features.md](./references/fdm-joinery-and-features.md)

@@ -6,7 +6,7 @@ Fiziksel FDM baskıdan gelen ölçüm/kusur geri bildirimini doğrudan Fusion 36
 
 | # | Fiziksel Belirti | Muhtemel Kök Neden | Slicer / Yazıcı Tarafı mı, CAD Tarafı mı? | Fusion 360 Parametrik Düzeltme Formülü |
 | :---: | :--- | :--- | :--- | :--- |
-| 1 | **Dikey (`Z`) deliğe vida / mil / rulman girmiyor** | FDM kiriş etkisi ve köşe taşması deliği `0.15–0.30 mm` daraltır | **CAD** (veya Slicer *XY Hole Compensation*) | `yeni_cap = olculen_hedef + (nominal_cap - kumpas_olcumu)`. Örn. `Ø3.00` vida için serbest geçiş `Ø3.40 mm`, rulman için `D + 0.15 mm`. |
+| 1 | **Dikey (`Z`) deliğe vida / mil / rulman girmiyor** | FDM kiriş etkisi ve köşe taşması deliği `0.15–0.30 mm` daraltır | **CAD** (veya Slicer *XY Hole Compensation*) | `yeni_CAD_cap = eski_CAD_cap + (hedef_cap - kumpas_olcumu)` (ör. CAD `Ø3.40`, ölçülen `Ø3.15`, hedef `Ø3.40` → yeni CAD `Ø3.65`); fark `hole_comp` parametresine yazılır. Referans: `M3` serbest geçiş `Ø3.40 mm`, rulman için `D + 0.15 mm`. |
 | 2 | **Yatay (`X/Y`) delik üstten basık / elips** | Delik tepe kemeri yerçekimiyle sarkar | **CAD** | `Ø6.0 mm` ve üzeri yatay deliklerin tepe noktasına `45°` damla (teardrop) profili ver; küçük deliklerde dikey çapa `+0.25..0.35 mm` ekle. |
 | 3 | **Kapak dudağı çok sıkı / hiç kapanmıyor** | `fit_slip` yetersiz veya dudak `Z` dibe vuruyor | **CAD** | `yeni_fit_slip = eski_fit_slip + 0.10 mm` (`PLA: 0.20->0.30`, `PETG/ABS: 0.25->0.35`); dudak ucunda `Z` boşluğunu `>= 0.25 mm` yap. |
 | 4 | **Sadece taban katmanındaki geçme / delik dar** | İlk katman ezilmesi (elephant foot) | **Hibrit** (CAD + Z-offset) | `elephant_chamfer = 0.45..0.60 mm` (`45°`) taban kenar pahı ekle; Slicer'da *Elephant Foot Compensation: 0.15–0.20 mm* öner. |

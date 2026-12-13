@@ -6,6 +6,9 @@ description: >-
   backup, triangle-count-aware mesh-to-BRep conversion, hole-preserving
   split-stretch-join resizing, mount grafting (2020 extrusion, VESA, Skadis,
   keyhole, GoPro, magnets), port/insert swaps, and alignment-dowel splitting.
+  Use when the user has a ready-made/downloaded model to modify (Turkish: "remix",
+  "indirdiğim STL", "uzat", "tablaya sığmıyor", "böl", "montaj ayağı ekle",
+  "USB-C'ye çevir").
 ---
 
 # Hazır Model Remixleme Skill'i (`STL / 3MF / OBJ / STEP`)
@@ -20,6 +23,8 @@ Bu skill, kullanıcının elindeki veya internetten indirdiği hazır bir 3D mod
 1. [fusion_remix_import_and_prep.py](./scripts/fusion_remix_import_and_prep.py) şablonunu uyarlayarak dosyayı içe aktar (ya da sahnede zaten açık olan gövdeyi seç):
    - `.step` / `.stp` -> doğrudan temiz `BRepBody` (`importManager`).
    - `.stl` / `.3mf` / `.obj` -> `MeshBody` (`meshBodies.add`).
+   - STL/OBJ biriminin `mm` olmadığı biliniyorsa `MESH_UNITS` (`"in"`, `"cm"`, `"m"`) ayarla. `Remix_Workspace` doluysa script ikinci kez içe aktarmayı reddeder (kopya gövde oluşmasın diye).
+   - Çok gövdeli dosyalarda tüm gövdeler **tek blok halinde** hizalanır; göreli konumlar korunur.
 2. **Birim Anomalisi Kontrolü:** İçe aktarılan gövde boyutunu `mm` cinsinden ölç. En büyük boyut `< 5.0 mm` ise muhtemelen `inch` veya `metre` biriminden kaynaklı `25.4x` / `1000x` küçülme vardır; `> 1000 mm` ise ters birim uyuşmazlığı vardır. Kullanıcıdan teyit almadan körlemesine devam etme.
 3. **Yedek Kuralı:** Orijinal gövdeyi daima gizli **`Original_Reference`** bileşeninde sakla; tüm kesme/ekleme işlemlerini `Remix_Workspace` kopyası üzerinde yürüt.
 
@@ -46,7 +51,9 @@ Bu skill, kullanıcının elindeki veya internetten indirdiği hazır bir 3D mod
 5. **Split-to-Fit with Dowels** (tablaya sığmayan büyük modeli `Ø4.0 mm` düz-tabanlı pimlerle bölme),
 6. **Emboss / Deboss & 45° Havalandırma**.
 
-Bu işlemler için [fusion_remix_split_and_dowel.py](./scripts/fusion_remix_split_and_dowel.py) şablonunu kullan.
+Bu işlemler için [fusion_remix_split_and_dowel.py](./scripts/fusion_remix_split_and_dowel.py) şablonunu kullan:
+- `SPLIT_WITH_DOWELS`: Yarılar varsayılan olarak **kesim yüzü tablaya** yatırılır (`CUT_FACE_DOWN = True`). Script her pim yuvasının gövde içinde kaldığını hacimle doğrular; `DOWEL CHECK: KONUMLARI DUZELTIN` çıkarsa `DOWEL_POSITIONS_MM` ile pimleri kesitin et kalınlığı yüksek bölgelerine elle yerleştir.
+- `STRETCH_MIDDLE`: `SPLIT_POS_MM` düzlemi çevresindeki `STRETCH_SLICE_MM` dilimin profili sabit olmalıdır (delik/soket/pah yok); dolgu ikiye katlama yöntemiyle `log2(uzatma / dilim)` boolean ile kurulur.
 
 ### Adım 5 — FDM Denetimi + Sadece Remix Bölgesinden Test Kuponu
 1. Remix sonrası modeli `fs360-existing-print-analyzer` ile (`>45°` çıkıntı, yatay/dikey delik telafisi, sıfır-boşluklu temas) denetle.

@@ -50,11 +50,29 @@ def validate_skill_tree() -> int:
             errors.append(f"Frontmatter name mismatch in {sf.relative_to(ROOT)}")
         if "description:" not in fm:
             errors.append(f"Missing description in {sf.relative_to(ROOT)}")
+        else:
+            desc = " ".join(fm.split("description:", 1)[1].replace(">-", " ").split())
+            if len(desc) > 1024:
+                errors.append(f"Description > 1024 chars ({len(desc)}) in {sf.relative_to(ROOT)}")
+            if "Use " not in desc:
+                errors.append(f"Description lacks a 'Use when/in ...' trigger in {sf.relative_to(ROOT)}")
+
+        # Skill klasorundeki her script SKILL.md'de anilmali (olu script kalmasin)
+        for script in sorted((sf.parent / "scripts").glob("*.py")):
+            if script.name not in text:
+                errors.append(f"Script {script.name} not referenced in {sf.relative_to(ROOT)}")
 
         for link in re.findall(r"\[[^\]]+\]\((\.\.?/[^)]+)\)", text):
             target = (sf.parent / link).resolve()
             if not target.exists():
                 errors.append(f"Broken relative link '{link}' in {sf.relative_to(ROOT)}")
+
+    # references/*.md icindeki goreli linkler
+    for ref_md in sorted(SKILLS_DIR.glob("*/references/*.md")):
+        ref_text = ref_md.read_text(encoding="utf-8")
+        for link in re.findall(r"\[[^\]]+\]\((\.\.?/[^)]+)\)", ref_text):
+            if not (ref_md.parent / link).resolve().exists():
+                errors.append(f"Broken relative link '{link}' in {ref_md.relative_to(ROOT)}")
 
     missing_skills = EXPECTED_SKILLS - found_skills
     if missing_skills:
@@ -75,6 +93,12 @@ def validate_skill_tree() -> int:
             errors.append(f"Missing 'def run(_context: str):' entry point in {pf.relative_to(ROOT)}")
         if re.search(r"^\s*(try|except)\b", code, re.M):
             errors.append(f"Forbidden try/except block in Fusion script {pf.relative_to(ROOT)}")
+        # allOccurrences ile bilesen filtreleyen scriptler ic ice yolu (fullPathName) kontrol etmeli;
+        # aksi halde Reference_BOM altindaki alt bilesenler baski parcasi sanilir.
+        if "allOccurrences" in code and "Reference_BOM" in code and "fullPathName" not in code:
+            errors.append(f"Nested-unsafe Reference_BOM filter (use fullPathName) in {pf.relative_to(ROOT)}")
+        if re.search(r"[\"'](/Users/|/home/|[A-Za-z]:\\\\Users)", code):
+            errors.append(f"Hard-coded absolute user path in {pf.relative_to(ROOT)}")
 
     # Gizlilik / sabit kullanici yolu taramasi
     for fpath in ROOT.rglob("*"):
@@ -96,7 +120,8 @@ def validate_skill_tree() -> int:
 
     print(
         f"[PASS] {len(skill_md_files)} skills, {len(py_scripts)} Fusion scripts, "
-        "relative links, AST, zero-try/except, and privacy checks all passed."
+        "descriptions, script references, relative links, AST, zero-try/except, "
+        "nested-component filters, and privacy checks all passed."
     )
     return 0
 

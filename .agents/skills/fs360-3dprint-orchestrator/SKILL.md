@@ -8,7 +8,9 @@ description: >-
   Fusion 360 / fs360. Enforces concept verification, hybrid official BOM dimension
   lookup, dynamic 5-10 clarifying questions based on request completeness, FDM
   DfAM rules, parametric modeling, section/interference QA, print-oriented
-  STL/3MF/STEP export, and final BOM/slicer reporting.
+  STL/3MF/STEP export, and final BOM/slicer reporting. Turkish triggers: "3D
+  baskı", "kutu tasarla", "braket", "muhafaza", "Fusion 360'ta modelle",
+  "STL çıkar", "baskıya hazırla", "remix", "test baskısı".
 ---
 
 # Fusion 360 MCP 3D Baskı Modelleme Orkestratörü (FDM)
@@ -26,6 +28,34 @@ Aşağıdaki uzman alt skill'ler bu orkestratör tarafından devreye alınır:
 5. **Mevcut Baskı & Model Analizi:** `fs360-existing-print-analyzer` (`../fs360-existing-print-analyzer/SKILL.md`)
 6. **Test Baskısı & Kalibrasyon Mastarı Üretici:** `fs360-test-print-generator` (`../fs360-test-print-generator/SKILL.md`)
 7. **Hazır Model Remixleme:** `fs360-model-remixer` (`../fs360-model-remixer/SKILL.md`)
+
+---
+
+## Verimlilik Kuralları (Token & MCP Çağrısı Bütçesi)
+
+1. **Tembel yükleme:** Yalnızca aktif modun/fazın ihtiyaç duyduğu alt skill'i ve referans dosyasını oku. Örn. Mod 3'te BOM çözücüyü veya soru rubriğini açma; Faz 3'e gelmeden `fdm-joinery-and-features.md`'yi okuma.
+2. **Hazır script önce:** Aşağıdaki Script Kataloğu'nda karşılığı olan bir iş için sıfırdan script yazma; şablonu kopyala, yalnızca dosyanın başındaki `# --- Projeye Gore Uyarlanacak ...` bloğunu değiştir.
+3. **Tek çağrıda topla:** Birbirinden bağımsız `fusion_mcp_read` sorgularını (belge, aktif komut) ve `search_web` aramalarını aynı turda paralel gönder.
+4. **Ekran görüntüsü yalnızca kilometre taşlarında:** Bootstrap sonrası, ana kabuk sonrası, QA kesiti ve export sonrası. Her küçük feature için screenshot alma; script çıktısındaki ölçü/health satırları yeterlidir.
+5. **Hata = tek düzeltme döngüsü:** Script hatası gelirse satır numarasını oku, yalnızca hatalı adımı `undo` + düzeltilmiş adımla tekrarla; tüm modeli baştan kurma.
+6. **API imzası şüphesi:** Tahmin yerine bir kez `fusion_mcp_read` `apiDocumentation` sorgusu yap; aynı sınıfı oturum içinde tekrar sorgulama.
+
+## Script Kataloğu (Hangi İş → Hangi Şablon)
+
+| İş | Script | `readOnly` | Ayar Bloğunda Değiştirilecekler |
+| :--- | :--- | :---: | :--- |
+| Parametre + bileşen iskeleti | `fs360-parametric-cad-builder/scripts/fusion_parametric_bootstrap.py` | Hayır | `MATERIAL`, `NOZZLE_MM`, `LAYER_MM`, `COMPONENTS`, `EXTRA_PARAMS` |
+| Çakışma + boyut + kesit QA | `fs360-qa-orient-export/scripts/fusion_qa_and_section.py` | Hayır* | `BED_SIZE_MM`, `SECTION_PLANES` |
+| Baskı yönü + STL/3MF/STEP | `fs360-qa-orient-export/scripts/fusion_orient_and_export.py` | Hayır | `PROJECT_NAME`, `BED_SIZE_MM`, `PART_DOWN_NORMALS`, `SHRINK_SCALE` |
+| Mevcut model FDM denetimi | `fs360-existing-print-analyzer/scripts/fusion_existing_model_analyzer.py` | **Evet** | — |
+| Modelden kesit test kuponu | `fs360-test-print-generator/scripts/fusion_slice_test_coupon.py` | Hayır | `COUPONS` |
+| Hazır FDM/M3 test mastarı | `fs360-test-print-generator/scripts/fusion_maker_test_gauge.py` | Hayır | — |
+| Hazır model içe aktarma | `fs360-model-remixer/scripts/fusion_remix_import_and_prep.py` | Hayır | `SOURCE_FILE`, `MESH_UNITS` |
+| Pimli bölme / deliksiz uzatma | `fs360-model-remixer/scripts/fusion_remix_split_and_dowel.py` | Hayır | `OPERATION_MODE`, `SPLIT_AXIS`, `SPLIT_POS_MM`, `STRETCH_DELTA_MM`, `DOWEL_POSITIONS_MM` |
+
+\* QA scripti kesit analizi oluşturduğu için `readOnly: false` gerekir; geometriye dokunmaz.
+
+Tüm scriptler **ortak bileşen adlandırmasını** kullanır ve şu bileşenleri (alt bileşenleriyle birlikte) baskı parçası saymaz: `Reference_BOM`, `Original_Reference`, `Print_Plate_Export`, `Test_Coupons_Export`, `Remix_Output_Export`, `Maker_FDM_Fit_Gauge`. Bu adları değiştirme.
 
 ---
 
@@ -65,6 +95,7 @@ Kullanıcıya soru sormadan **önce** `fs360-bom-datasheet-resolver` skill'ini o
    - **0–2 kriter dolu (Çok genel istek):** **10 soru** (konsept, belirsiz BOM varyantları, filament türü, yazıcı nozzle/katman, birleştirme, port erişimi, sabitleme dahil).
 3. **Kural:** Kullanıcının zaten net cevapladığı hiçbir kriteri tekrar sorma. Belirsiz kalan resmi parça ölçülerini (`30-pin` vs `38-pin`, buton çapı vb.) soru sayısının içine dahil et.
 4. **HARD GATE (Modelleme Yasağı):** Kullanıcı bu 5–10 soruyu yanıtlayıp özet ölçü/tasarım planını onaylamadan Fusion 360 MCP araçlarıyla (`fusion_mcp_execute`) **hiçbir modelleme komutu çalıştırma**.
+5. **Varsayılanla devam:** Kullanıcı bazı sorulara cevap vermeden *"sen karar ver / varsayılanlar olsun"* derse, o soruların yanındaki önerilen varsayılanları kullan ve onay özetinde **"varsayılan"** etiketiyle göster; tekrar sorma. `DOĞRULANAMADI` işaretli ölçüler bu kapsama girmez — onlar için ürün kodu/kumpas ölçüsü şarttır.
 
 ### Faz 3 — FDM DfAM ve Parametre Planlaması
 Kullanıcı cevapları ve onaylanan resmi ölçüler geldikten sonra `fs360-fdm-dfam-rules` skill'ini oku:
@@ -80,7 +111,7 @@ Kullanıcı cevapları ve onaylanan resmi ölçüler geldikten sonra `fs360-fdm-
 
 ### Faz 5 — Kesit Analizi, Çakışma Testi ve Baskı Yönünde Export
 `fs360-qa-orient-export` skill'ini oku ve uygula:
-1. Tüm basılacak parçalar ile `Reference_BOM` arasında `analyzeInterference` çalıştır ve **0 çakışma** doğrula.
+1. Tüm basılacak parçalar ile `Reference_BOM` arasında `analyzeInterference` çalıştır; script çıktısındaki `QA VERDICT: PASS` satırını (0 çakışma, 0 sağlıksız timeline, tablaya sığma) doğrula.
 2. Kritik montaj eksenlerinden `SectionAnalyses` kesiti oluştur ve kesit açıkken `screenshot` alıp iç boşlukları/oturmaları görsel olarak denetle.
 3. Kesiti gizleyip (`isLightBulbOn = False`) `iso-top-right`, `front`, `top` ekran görüntüleri al.
 4. Ana montajı bozmadan `Print_Plate_Export` bileşeni içinde parçaları seçilen `Z = 0` baskı yönüne yatırıp diz; `.stl`, `.3mf` ve `.step` dosyalarını dışa aktar ve `Print_Plate_Export` görünürlüğünü kapat.

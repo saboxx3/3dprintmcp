@@ -5,7 +5,9 @@ description: >-
   hybrid policy: local verified ISO/maker tables for standard hardware,
   Fusion Electronics MCP inspection for active PCBs, and official manufacturer
   datasheet web searches for commercial modules, boards, motors, and displays.
-  Never guesses missing dimensions.
+  Never guesses missing dimensions. Use during orchestrator Phase 1 or whenever a
+  part's real size, hole pattern or connector position is needed (Turkish:
+  "ölçüsü nedir", "delik aralığı", "datasheet", "resmi ölçü").
 ---
 
 # BOM & Hibrit Resmi Ölçü Çözücü
@@ -48,6 +50,15 @@ Her BOM kalemi için modellemeye geçmeden önce şu 5 alanı çıkar:
 3. **Dış Arayüzler:** USB, HDMI, SD kart, anten, ekran aktif penceresi (`active viewport`), buton, mil ekseni — referans köşeye göre `X, Y, Z` konumları.
 4. **Konnektör & Kablo Boşluğu (`Keep-Out Zone`):** Fiş kalıbı genişliği, duvar kalınlığı sınırı (`<= 1.8 mm` veya kademeli oyuk) ve kablo bükülme payı.
 5. **Kaynak Referansı:** Kullanılan standart kodu veya doğrulanmış resmi URL.
+
+---
+
+## Verimli Arama Sırası
+
+- Önce yerel tabloya bak (A/B); yalnızca tabloda olmayan parçalar için `search_web` yap.
+- Birden fazla ticari parça varsa aramaları **aynı turda paralel** gönder; parça başına en fazla 2 sorgu kalıbı dene, ardından `DOĞRULANAMADI` işaretle (sonsuz arama yapma).
+- Bulunan ölçüyü tek satırlık 5'li formatta kaydet; aynı oturumda aynı parçayı tekrar arama:
+  `Parça | Zarf LxWxH | Delikler (adet, Ø, pitch, ofset) | Arayüzler (X,Y,Z) | Kaynak`
 
 ---
 

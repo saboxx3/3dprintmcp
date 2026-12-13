@@ -12,6 +12,12 @@
      iki uçtaki montaj deliklerini elipsleştirmeden tek katı halinde birleştirir.
 
 Sonuçları `Remix_Output_Export` bileşeninde Z=0'a oturtur ve STL/3MF dışa aktarır.
+- Bölünen yarılar varsayılan olarak KESİM YÜZÜ tablaya gelecek şekilde yatırılır
+  (düz, geniş tabla teması + pim yuvaları dikey ve dairesel basılır).
+- Her pim yuvasının gövde içinde tam kaldığı hacimle doğrulanır; dışarı taşan
+  yuva `[KRITIK]` olarak raporlanır (`DOWEL_POSITIONS_MM` ile elle konumlandırın).
+- `STRETCH_MIDDLE` ara dolguyu ikiye katlama (doubling) ile kurar:
+  15 mm uzatma için ~31 yerine ~6 boolean işlemi.
 Not: Hata yutan try/except içermez.
 """
 
@@ -34,6 +40,11 @@ DOWEL_DIA_MM = 4.0        # Pim nominal capi (mm)
 DOWEL_HALF_DEPTH_MM = 6.5 # Her yaridaki yuva derinligi (mm)
 FIT_SLIP_MM = 0.25        # FDM tek tarafli gecme boslugu (mm)
 PLATE_GAP_MM = 14.0
+CUT_FACE_DOWN = True      # SPLIT: yarilari kesim yuzu tablaya gelecek sekilde yatir
+# Bos ise pimler kesit zarfinin %25 / %75 noktalarina otomatik yerlesir.
+# Elle konum: kesim duzlemi uzerindeki diger iki eksen koordinati (mm), orn. X kesiminde [(y, z), (y, z)]
+DOWEL_POSITIONS_MM = []
+STRETCH_SLICE_MM = 0.5    # Kesim duzleminden alinan sabit-profil dilim kalinligi
 
 
 def mm(val: float) -> float:
@@ -109,6 +120,43 @@ def make_axis_cylinder(
     )
 
 
+def cut_hole_checked(
+    temp_brep: adsk.fusion.TemporaryBRepManager,
+    body: adsk.fusion.BRepBody,
+    cyl: adsk.fusion.BRepBody,
+    label: str,
+) -> bool:
+    """Silindiri govdeden cikarir; yuva govdeden disari tasiyorsa False dondurur.
+
+    Kesisim hacmi silindirin kesim duzleminin bu tarafindaki yarisina (~%50) esit
+    olmalidir; eksikse yuva bos havaya / ince duvardan disari aciliyordur.
+    """
+    probe = temp_brep.copy(body)
+    temp_brep.booleanOperation(probe, temp_brep.copy(cyl), adsk.fusion.BooleanTypes.IntersectionBooleanType)
+    inside_ratio = (probe.volume / (0.5 * cyl.volume)) if cyl.volume > 0 else 0.0
+    temp_brep.booleanOperation(body, cyl, adsk.fusion.BooleanTypes.DifferenceBooleanType)
+    if inside_ratio < 0.97:
+        print(
+            f"[KRITIK] {label}: pim yuvasinin yalnizca %{inside_ratio * 100:.0f}'i govde icinde; "
+            "yuva duvardan disari aciliyor. DOWEL_POSITIONS_MM ile konumu elle verin."
+        )
+        return False
+    return True
+
+
+def rotate_axis_to_down(axis_i: int, positive: bool) -> adsk.core.Matrix3D:
+    """Verilen eksen yonundeki (+/-) yuzey normalini -Z'ye ceviren matris."""
+    v = [0.0, 0.0, 0.0]
+    v[axis_i] = 1.0 if positive else -1.0
+    from_vec = adsk.core.Vector3D.create(*v)
+    to_vec = adsk.core.Vector3D.create(0.0, 0.0, -1.0)
+    mat = adsk.core.Matrix3D.create()
+    if abs(from_vec.dotProduct(to_vec) - 1.0) > 1e-9:
+        fallback = adsk.core.Vector3D.create(1.0, 0.0, 0.0)
+        mat.setToRotateTo(from_vec, to_vec, fallback)
+    return mat
+
+
 def get_or_replace_export_comp(
     root_comp: adsk.fusion.Component,
     name: str = "Remix_Output_Export",
@@ -169,20 +217,33 @@ def run(_context: str):
         hole_r_cm = mm(DOWEL_DIA_MM * 0.5 + FIT_SLIP_MM)
         depth_cm = mm(DOWEL_HALF_DEPTH_MM)
 
-        for sign in (-1.0, 1.0):
-            c_pt = list(mid)
-            c_pt[orth] += sign * offset
-            hole_cyl_1 = make_axis_cylinder(temp_brep, ax_i, tuple(c_pt), depth_cm, hole_r_cm)
-            hole_cyl_2 = make_axis_cylinder(temp_brep, ax_i, tuple(c_pt), depth_cm, hole_r_cm)
-            temp_brep.booleanOperation(neg_half, hole_cyl_1, adsk.fusion.BooleanTypes.DifferenceBooleanType)
-            temp_brep.booleanOperation(pos_half, hole_cyl_2, adsk.fusion.BooleanTypes.DifferenceBooleanType)
+        if DOWEL_POSITIONS_MM:
+            dowel_centers = []
+            for a_mm, b_mm in DOWEL_POSITIONS_MM:
+                c_pt = list(mid)
+                c_pt[other_axes[0]] = mm(a_mm)
+                c_pt[other_axes[1]] = mm(b_mm)
+                dowel_centers.append(c_pt)
+        else:
+            dowel_centers = []
+            for sign in (-1.0, 1.0):
+                c_pt = list(mid)
+                c_pt[orth] += sign * offset
+                dowel_centers.append(c_pt)
+
+        all_ok = True
+        for d_idx, c_pt in enumerate(dowel_centers):
+            for half_name, half in (("A", neg_half), ("B", pos_half)):
+                cyl = make_axis_cylinder(temp_brep, ax_i, tuple(c_pt), depth_cm, hole_r_cm)
+                all_ok = cut_hole_checked(temp_brep, half, cyl, f"Pim {d_idx+1} / Parca {half_name}") and all_ok
+        print(f"DOWEL CHECK: {'OK' if all_ok else 'KONUMLARI DUZELTIN'} ({len(dowel_centers)} pim)")
 
         # Yatay basim icin duz-tabanli 2 adet ayri pim olustur (Z=0 hizali)
         pin_len_cm = mm(DOWEL_HALF_DEPTH_MM * 2.0 - 1.5)
         pin_r_cm = mm(DOWEL_DIA_MM * 0.5)
         flat_cut_cm = mm(0.35)
         pins = []
-        for idx_p in range(2):
+        for idx_p in range(len(dowel_centers)):
             pin_b = temp_brep.createCylinderOrCone(
                 adsk.core.Point3D.create(0.0, 0.0, pin_r_cm - flat_cut_cm),
                 pin_r_cm,
@@ -194,6 +255,10 @@ def run(_context: str):
             temp_brep.booleanOperation(pin_b, clip_box, adsk.fusion.BooleanTypes.IntersectionBooleanType)
             pins.append((f"Dowel_Pin_{idx_p+1}", pin_b))
 
+        if CUT_FACE_DOWN:
+            # A yarisinin kesim yuzu +eksen, B yarisininki -eksen yonune bakar
+            temp_brep.transform(neg_half, rotate_axis_to_down(ax_i, True))
+            temp_brep.transform(pos_half, rotate_axis_to_down(ax_i, False))
         raw_parts = [("Split_Part_A", neg_half), ("Split_Part_B", pos_half)] + pins
 
     elif OPERATION_MODE == "STRETCH_MIDDLE":
@@ -220,25 +285,43 @@ def run(_context: str):
         shift_mat.translation = adsk.core.Vector3D.create(*shift_vec)
         temp_brep.transform(pos_half, shift_mat)
 
-        # Kesim duzleminden 0.5 mm dilim alip ara boslugu doldur
-        slice_w_cm = mm(0.5)
-        steps = max(1, int(round(delta_cm / slice_w_cm)) + 1)
-        step_shift = delta_cm / float(steps)
-
-        combined = temp_brep.copy(neg_half)
-        for s in range(steps):
-            slab = temp_brep.copy(src_body)
-            b_neg = make_half_space_box(temp_brep, ax_i, split_cm + slice_w_cm, False)
-            b_pos = make_half_space_box(temp_brep, ax_i, split_cm - 0.005, True)
-            temp_brep.booleanOperation(slab, b_neg, adsk.fusion.BooleanTypes.IntersectionBooleanType)
-            temp_brep.booleanOperation(slab, b_pos, adsk.fusion.BooleanTypes.IntersectionBooleanType)
+        # Kesim duzleminden sabit-profil ince dilim al ve ikiye katlayarak (doubling)
+        # [split - eps, split + delta + eps] araligini dolduran prizmayi kur.
+        # Varsayim: kesim duzlemi civarinda profil sabittir (delik/soket yok).
+        slice_w_cm = mm(STRETCH_SLICE_MM)
+        eps_cm = 0.005  # 0.05 mm bindirme: es-duzlemsel boolean hatalarini onler
+        prism = temp_brep.copy(src_body)
+        temp_brep.booleanOperation(
+            prism,
+            make_half_space_box(temp_brep, ax_i, split_cm + slice_w_cm, False),
+            adsk.fusion.BooleanTypes.IntersectionBooleanType,
+        )
+        temp_brep.booleanOperation(
+            prism,
+            make_half_space_box(temp_brep, ax_i, split_cm - eps_cm, True),
+            adsk.fusion.BooleanTypes.IntersectionBooleanType,
+        )
+        covered_cm = slice_w_cm
+        bool_ops = 0
+        while covered_cm < delta_cm + eps_cm:
+            dup = temp_brep.copy(prism)
             sv = [0.0, 0.0, 0.0]
-            sv[ax_i] = s * step_shift
+            sv[ax_i] = covered_cm
             sm = adsk.core.Matrix3D.create()
             sm.translation = adsk.core.Vector3D.create(*sv)
-            temp_brep.transform(slab, sm)
-            temp_brep.booleanOperation(combined, slab, adsk.fusion.BooleanTypes.UnionBooleanType)
+            temp_brep.transform(dup, sm)
+            temp_brep.booleanOperation(prism, dup, adsk.fusion.BooleanTypes.UnionBooleanType)
+            covered_cm *= 2.0
+            bool_ops += 1
+        temp_brep.booleanOperation(
+            prism,
+            make_half_space_box(temp_brep, ax_i, split_cm + delta_cm + eps_cm, False),
+            adsk.fusion.BooleanTypes.IntersectionBooleanType,
+        )
+        print(f"STRETCH PRISM: {STRETCH_DELTA_MM:.2f} mm, {bool_ops} doubling union")
 
+        combined = temp_brep.copy(neg_half)
+        temp_brep.booleanOperation(combined, prism, adsk.fusion.BooleanTypes.UnionBooleanType)
         temp_brep.booleanOperation(combined, pos_half, adsk.fusion.BooleanTypes.UnionBooleanType)
         raw_parts = [("Stretched_Body", combined)]
     else:
