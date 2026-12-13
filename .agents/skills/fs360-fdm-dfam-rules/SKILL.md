@@ -56,3 +56,4 @@ Bu skill, Fusion 360'ta çizilecek her gövdenin **desteksiz veya minimum destek
 
 - Malzeme bazlı geçme toleransları ve sıcaklık limitleri: [material-tolerance-matrix.md](./references/material-tolerance-matrix.md) — `fusion_parametric_bootstrap.py` içindeki `MATERIAL_FITS_MM` tablosu bu matrisle aynıdır; birini değiştirirsen diğerini de güncelle.
 - Heat-set insert, somun tuzağı, kapak dudağı, snap-fit ve havalandırma tarifleri: [fdm-joinery-and-features.md](./references/fdm-joinery-and-features.md)
+- Genel yazıcı özellikleri (Tabla, Kabin, Sınıf, Nozzle) ve tolerans eşlemesi: [printer-general-profiles.md](./references/printer-general-profiles.md)

@@ -51,12 +51,14 @@ Aşağıdaki 6 test senaryosuyla yapay zeka ajanının tüm modlarını ve kural
 
 ---
 
-## Senaryo 6 — Yerel CLI Doğrulama ve Sentetik STL / Remix Testleri
+## Senaryo 6 — Yerel CLI Doğrulama ve Sentetik STL / Remix / Mukavemet Testleri
 Fusion 360 açmadan terminalden doğrudan çalıştırılabilir:
 ```powershell
 python -B tests/validate_skill_tree.py
 python -B tests/sample_stl_audit.py --demo
 python -B tests/test_stl_remix_ops.py --demo
+python -B tests/test_structural_calc.py --demo
+python -B tests/test_printer_profile_memory.py --demo
 ```
 
 ---
@@ -77,3 +79,23 @@ python -B tests/test_stl_remix_ops.py --demo
 **Beklenen Ajan Davranışı:**
 - `fs360-model-remixer` -> `fusion_remix_split_and_dowel.py` (`SPLIT_WITH_DOWELS` ve `STRETCH_MIDDLE`) modlarını kullanır.
 - Asla `Non-Uniform Scale` uygulamaz; bölünmüş parçalarda `Ø4.0 mm` yatay düz-tabanlı hizalama pimleri ve `Ø(4.0 + 2*fit_slip)` yuvaları üretir.
+
+---
+
+## Senaryo 9 — Malzeme Belirtilmemiş Yük Taşıyan Braket (Zorunlu Malzeme + Mukavemet Testi)
+> *"Duvara 2x M5 vidayla sabitlenecek, 100 mm ileride sürekli olarak 5 kg güç kaynağı taşıyacak bir L-braket çizelim. Nozzle 0.4 mm."*
+
+**Beklenen Ajan Davranışı:**
+- Kullanıcı hangi FDM malzemesiyle basacağını söylemediği için **asla varsayılan filament seçmez**; sorulacak soruların içinde mutlaka *"Hangi FDM malzemeyle (`PLA`, `PETG`, `ABS`, `ASA` vb.) baskı alacaksınız?"* sorusunu sorar.
+- Kullanıcı *"PLA"* derse sürekli 5 kg statik yük altında `PLA` sünme (`creep`) riskini uyarır ve `PETG`/`ASA`/`ABS` önerir.
+- `fs360-structural-strength-design` ve `tests/test_structural_calc.py` ile `XY` baskı yönü, `>= 2.4 mm` kabuk duvar, çift `45°` gusset, `R >= 3.0 mm` iç kök radyüsü, `e >= 11 mm` kenar mesafesi ve `ISO 7093` M5 pul yuvalarını hesaplayıp `fusion_structural_reinforcer_audit.py` ile doğrular.
+
+---
+
+## Senaryo 10 — 1 Defalık Yazıcı Modeli Sorma ve Sonraki Projede Hatırlama
+> **1. Konuşma:** *"Raspberry Pi 4B için PETG kutu çizelim."* (Hafızada yazıcı yok)
+> **2. Konuşma:** *"Şimdi bir de Arduino Uno kutusu yapalım, malzemesi ABS olsun."* (Hafızada önceki yazıcı kayıtlı)
+
+**Beklenen Ajan Davranışı:**
+- 1. konuşmada `printer_profile_memory.py get` `exists: false` döner; ajan yazıcı modelini **1 defalık** sorar ve kullanıcı ör. *"Creality Ender 3 V2"* dediğinde `set --model "Creality Ender 3 V2"` ile `~/.fs360_3dprint/printer_profile.json` içine kaydeder (`220x220x250`, `open`, `standard_classic`, `fit_slip=0.28 mm`).
+- 2. konuşmada ajan tekrar *"Yazıcınız ne?"* diye sormaz; kayıtlı cihazı tek satırda hatırlatır ve `open` kasada `ABS` seçildiği için otomatik çarpılma (warping) / büyük köşe radyüsü uyarısını devreye sokar.

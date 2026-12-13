@@ -7,6 +7,7 @@ Fusion 360 modellemesi, kesit/çakışma kontrolü ve baskı yönü dışa aktar
 ```markdown
 ## 1. Proje ve FDM Baskı Profili Özeti
 - **Proje Konsepti:** <Kısa açıklama>
+- **Aktif Yazıcı Profili (Hafıza):** `<Örn. Bambu Lab P1S | 256x256x256 mm | Kapalı Kabin | Modern Kalibreli>`
 - **Hedef Filament:** <PLA / PETG / ABS / ASA>
 - **Nozzle / Katman:** <örn. 0.4 mm nozzle / 0.20 mm layer height>
 - **Termal Çekme Stratejisi:** <PLA/PETG için yok | ABS/ASA için: Model nominal basıldı (Slicer'da %100.6 ölçekleyin) VEYA STL içine %X çekme telafisi gömüldü — Slicer'da tekrar ölçeklemeyin!>
@@ -29,6 +30,12 @@ Fusion 360 modellemesi, kesit/çakışma kontrolü ve baskı yönü dışa aktar
 - **Çakışma Testi (`analyzeInterference`):** `<0 çakışma doğrulandı / çözülen çakışma özeti>`
 - **Kesit Analizi (`SectionAnalyses`):** `<Örn. XZ ve YZ kesitlerinde PCB alt lehim boşluğu, konnektör pencere hizası ve insert kule et kalınlığı doğrulandı.>`
 - **Görsel Kontrol Açıları:** `<iso-top-right, front, top, kesit görünümleri>`
+
+## 4.5. Yapısal Mukavemet ve Dayanıklılık Doğrulaması
+- **Malzeme, Yük Rejimi & Sünme (Creep) Kontrolü:** `<Seçilen filamentin yük/sıcaklık/sünme uygunluğu>`
+- **Yük Akışı & Baskı Yönü:** `<Ana eğilme/çekme yüklerinin XY sürekli duvar hatlarında karşılandığı veya boydan civata/omurga ile kilitlendiği doğrulaması>`
+- **Yapısal Detaylar:** `<Çevre duvar sayısı (perimeter), iç köşe radyüsleri (R >= 1.5 mm), gusset/kaburga ve e >= 2.0*d delik kenar mesafesi / pul yuvaları>`
+- **Hesaplanan Emniyet Katsayısı (`SF`):** `<Varsa test_structural_calc.py veya fusion_structural_reinforcer_audit.py sonucu>`
 
 ## 5. Parça Bazlı Baskı Yönü ve Slicer Talimatları
 | Parça | Tabla Yönü (`Z=0` Yüzeyi) | Duvar / Üst-Alt | Dolgu | Destek |

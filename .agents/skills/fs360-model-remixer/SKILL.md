@@ -37,6 +37,7 @@ Bu skill, kullanıcının elindeki veya internetten indirdiği hazır bir 3D mod
 ### Adım 3 — Yeni Donanım Ölçüsü & Hedefli Remix Soruları (HARD GATE)
 1. Modele yeni bir parça/soket/vida eklenecekse (ör. `Micro-USB -> USB-C`, `2020 profil ayağı`, `M3 insert`) resmi ölçüyü `fs360-bom-datasheet-resolver` ile çek.
 2. Kullanıcıya yalnızca eksik remix kararlarını (genelde 3–5 net soru) sor ve onay al:
+   - **Hangi FDM malzemeyle (`PLA`, `PETG`, `ABS`, `ASA` vb.) baskı alacaksınız?** *(Kullanıcı ilk mesajda belirtmediyse MUTLAKA sor; geçme boşlukları ve yük mukavemeti buna bağlıdır!)*
    - Değişiklik hangi yüzeye/eksende yapılacak (`ön/arka/alt/üst`), eski delik/logo kapatılacak mı?
    - Parça uzatılacaksa veya daraltılacaksa hangi vida/delik eksenleri **sabit kalmalı**?
    - Eklenti parça tek gövde (`Union`) mi olacak, yoksa sökülebilir kızak/vida bağlantılı mı?

@@ -36,6 +36,7 @@ Kullanıcı mevcut yazıcısı ve filamenti için doğrudan bir test baskısı i
 ---
 
 ## Kullanım Protokolü
+0. **Zorunlu Malzeme Teyidi:** Test baskısı üretmeden önce kullanıcının hangi FDM malzemeyle (`PLA`, `PETG`, `ABS`, `ASA` vb.) baskı alacağını bilmiyorsan mutlaka sor (geçme boşlukları ve büzülme davranışı malzemeye göre değişir).
 1. Büyük gövdeli yeni tasarımlarda Faz 5 sonunda kullanıcıya *"Tam baskı öncesi 10–15 dakikalık test kuponu çıkarmamı ister misiniz?"* diye sor veya kullanıcı istediğinde doğrudan uygula.
 2. Kupon veya test kartı basıldıktan sonra gelen kumpas / geçme sonucuyla `fs360-existing-print-analyzer` skill'indeki düzeltme formüllerini kullanarak ana modeli güncelle.
 3. **Mastar sonucunu parametreye çevirme:** Pimin rahat ama boşluksuz girdiği en dar yuvanın nokta sayısı `n` ise `fit_slip = 0.05 + 0.05 * n mm` (ör. 3 nokta → `0.20 mm`); bir sıkı olanı `fit_press` adayıdır. Insert/somun/self-tap istasyonları iyi ise ilgili tablo değerlerini değiştirme.

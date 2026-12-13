@@ -22,6 +22,7 @@ EXPECTED_SKILLS = {
     "fs360-existing-print-analyzer",
     "fs360-test-print-generator",
     "fs360-model-remixer",
+    "fs360-structural-strength-design",
 }
 
 FORBIDDEN_PATTERNS = ("sbrcn", "Beynim", "gho_")
@@ -79,8 +80,15 @@ def validate_skill_tree() -> int:
         errors.append(f"Missing expected skills: {sorted(missing_skills)}")
 
     py_scripts = sorted(SKILLS_DIR.glob("*/scripts/*.py"))
-    if len(py_scripts) < 8:
-        errors.append(f"Expected at least 8 Fusion Python scripts, found {len(py_scripts)}")
+    if len(py_scripts) < 10:
+        errors.append(f"Expected at least 10 Fusion/helper Python scripts, found {len(py_scripts)}")
+
+    # Zorunlu malzeme sorma ve kalici yazici hafizasi kurallarini dogrula
+    orch_text = (SKILLS_DIR / "fs360-3dprint-orchestrator" / "SKILL.md").read_text(encoding="utf-8")
+    if "Zorunlu FDM Baskı Malzemesi Teyidi" not in orch_text:
+        errors.append("Missing mandatory FDM material confirmation rule in orchestrator SKILL.md")
+    if "Kalıcı Yazıcı Profili Hafızası" not in orch_text:
+        errors.append("Missing one-time printer profile memory rule in orchestrator SKILL.md")
 
     for pf in py_scripts:
         code = pf.read_text(encoding="utf-8")

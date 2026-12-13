@@ -28,6 +28,34 @@ Aşağıdaki uzman alt skill'ler bu orkestratör tarafından devreye alınır:
 5. **Mevcut Baskı & Model Analizi:** `fs360-existing-print-analyzer` (`../fs360-existing-print-analyzer/SKILL.md`)
 6. **Test Baskısı & Kalibrasyon Mastarı Üretici:** `fs360-test-print-generator` (`../fs360-test-print-generator/SKILL.md`)
 7. **Hazır Model Remixleme:** `fs360-model-remixer` (`../fs360-model-remixer/SKILL.md`)
+8. **Gerçek Mukavemet & Dayanıklı Tasarım:** `fs360-structural-strength-design` (`../fs360-structural-strength-design/SKILL.md`)
+
+---
+
+## MUTLAK KURAL — Zorunlu FDM Baskı Malzemesi Teyidi
+
+> **TÜM MODLARDA (`Mod 1..4`) GEÇERLİDİR:** Kullanıcı mesajında hangi FDM filamentle (`PLA`, `Tough PLA`, `PETG`, `ABS`, `ASA`, `TPU`, `PETG-CF` vb.) baskı alacağını **açıkça belirtmediyse**, ajan asla kendi kendine `PLA` veya `PETG` varsayımıyla modellemeye/analize/remixe geçemez. **İlk soru turunda mutlaka ama mutlaka hangi malzemeyle baskı alacağını sormak zorundadır.**
+> Kullanıcı malzemeyi belirttiğinde bile ajan seçilen malzemeyi yük süresi (**sünme/creep**), sıcaklık ve katman ayrılması yönü açısından denetler.
+
+---
+
+## Kalıcı Yazıcı Profili Hafızası (1 Defalık Sor & Hatırla)
+
+Yazıcı modeli projeden projeye değişmediği için kullanıcıya **yalnızca 1 defa** sorulur ve kalıcı hafızada (`~/.fs360_3dprint/printer_profile.json`) saklanır:
+
+> **Yol Kuralı (Global Kullanım):** Bu skill ağacı başka projelerden de yüklenebilir. Komutlarda `<SKILL_DIR>` = bu `SKILL.md` dosyasının bulunduğu klasörün mutlak yolu demektir. Tüm CLI araçları skill klasörlerinin `scripts/` altında yerleşiktir; komutları her zaman `<SKILL_DIR>` mutlak yollarıyla çalıştır, aktif çalışma alanına göre göreli yol kullanma.
+
+1. **Başlangıçta Hafızayı Oku (`Faz 0`):** Her yeni konuşmada soru sormadan önce [printer_profile_memory.py](./scripts/printer_profile_memory.py) aracını çalıştır:
+   - `python -B "<SKILL_DIR>/scripts/printer_profile_memory.py" get`
+2. **Hafızada Kayıt Varsa (`exists: true`):**
+   - Kullanıcıya **bir daha yazıcı modeli veya tabla boyutu sorma!**
+   - Soruların üstünde tek satırda bilgi ver: *"Kayıtlı yazıcınız: `<model>` (`XxYxZ mm`, `<open/enclosed>`, `<nozzle> mm` nozzle) — farklı bir cihaz kullanacaksanız belirtebilirsiniz."*
+3. **Hafızada Kayıt Yoksa (`exists: false`):**
+   - İlk soru turunda **1 defalık** kullanıcının yazıcı marka/modelini (ve `0.4 mm` dışında bir nozzle kullanıyorsa nozzle çapını) sor.
+   - Kullanıcı yanıtladığı anda 4 genel cihaz özelliğini (`Tabla Hacmi`, `Açık/Kapalı Kasa`, `Modern Kalibreli / Klasik Sınıf`, `Nozzle Çapı`) kaydedip kalıcı hale getir:
+     `python -B "<SKILL_DIR>/scripts/printer_profile_memory.py" set --model "<Model>" --nozzle <0.4>`
+4. **Otomatik Tabla & Kasa Denetimi (`Faz 3 & Faz 5`):**
+   - `printer_profile_memory.py check --material <FILAMENT> --size <X Y Z>` çalıştırarak parça tablayı aşıyorsa pimli bölme (`fs360-model-remixer`), açık kasada `ABS/ASA` seçildiyse çarpılma önlemi uygula.
 
 ---
 
@@ -97,10 +125,11 @@ Kullanıcıya soru sormadan **önce** `fs360-bom-datasheet-resolver` skill'ini o
 4. **HARD GATE (Modelleme Yasağı):** Kullanıcı bu 5–10 soruyu yanıtlayıp özet ölçü/tasarım planını onaylamadan Fusion 360 MCP araçlarıyla (`fusion_mcp_execute`) **hiçbir modelleme komutu çalıştırma**.
 5. **Varsayılanla devam:** Kullanıcı bazı sorulara cevap vermeden *"sen karar ver / varsayılanlar olsun"* derse, o soruların yanındaki önerilen varsayılanları kullan ve onay özetinde **"varsayılan"** etiketiyle göster; tekrar sorma. `DOĞRULANAMADI` işaretli ölçüler bu kapsama girmez — onlar için ürün kodu/kumpas ölçüsü şarttır.
 
-### Faz 3 — FDM DfAM ve Parametre Planlaması
-Kullanıcı cevapları ve onaylanan resmi ölçüler geldikten sonra `fs360-fdm-dfam-rules` skill'ini oku:
-1. Seçilen FDM filamentine (`PLA`, `PETG`, `ABS`, `ASA`) göre tek/çift taraflı geçme boşluklarını, duvar kalınlıklarını (`N * nozzle_dia`), taban/tavan katlarını (`M * layer_h`) ve ısı/çekme stratejisini belirle.
-2. Her basılacak parça için **baskı yönünü (`Z = 0` tabla yüzeyi)** modellemeye başlamadan önce kararlaştır; askıda kalacak delik, köprü ve 45° desteksiz pah stratejisini planla.
+### Faz 3 — FDM DfAM, Mukavemet ve Parametre Planlaması
+Kullanıcı cevapları (baskı malzemesi dahil) ve onaylanan resmi ölçüler geldikten sonra `fs360-fdm-dfam-rules` ve yük taşıyan/mekanik parçalarda `fs360-structural-strength-design` skill'lerini oku:
+1. Seçilen FDM filamentine (`PLA`, `PETG`, `ABS`, `ASA` vb.) göre tek/çift taraflı geçme boşluklarını, duvar kalınlıklarını (`N * nozzle_dia` — yük altında min `4–6` perimeter), taban/tavan katlarını (`M * layer_h`) ve ısı/çekme/sünme stratejisini belirle.
+2. Her basılacak parça için **baskı yönünü (`Z = 0` tabla yüzeyi)** modellemeye başlamadan önce kararlaştır; eğilme/çekme yüklerinin `XY` sürekli hat yönünde karşılanmasını, keskin iç köşelerde `R >= 1.5–3.0 mm` radyüs bulunmasını ve gerekirse boydan civata/gusset/pul yuvası eklenmesini planla.
+3. Kritik yük taşıyan parçalarda boyutlandırmayı `<SKILL_DIR>/../fs360-structural-strength-design/scripts/structural_calc.py` ile doğrula.
 
 ### Faz 4 — Fusion 360 MCP Parametrik Modelleme
 `fs360-parametric-cad-builder` skill'ini oku ve uygula:
@@ -109,9 +138,15 @@ Kullanıcı cevapları ve onaylanan resmi ölçüler geldikten sonra `fs360-fdm-
 3. Bileşenleri ayır: `Reference_BOM` (hayalet kontrol gövdeleri) ve basılacak bileşenler (`Enclosure_Base`, `Enclosure_Lid`, `Bracket_...`).
 4. Artımlı ve atomik Python scriptleri ile (`try/except` kullanmadan, `cm = mm / 10.0` kuralıyla) katman katman inşa et; pah ve radyüsleri timeline sonuna bırak; ara adımlarda timeline sağlığını kontrol et.
 
+<<<<<<< Updated upstream
 ### Faz 5 — Kesit Analizi, Çakışma Testi ve Baskı Yönünde Export
 `fs360-qa-orient-export` skill'ini oku ve uygula:
 1. Tüm basılacak parçalar ile `Reference_BOM` arasında `analyzeInterference` çalıştır; script çıktısındaki `QA VERDICT: PASS` satırını (0 çakışma, 0 sağlıksız timeline, tablaya sığma) doğrula.
+=======
+### Faz 5 — Kesit Analizi, Mukavemet Denetimi, Çakışma Testi ve Baskı Yönünde Export
+`fs360-qa-orient-export` skill'ini (ve yük taşıyan parçalarda `fs360-structural-strength-design/scripts/fusion_structural_reinforcer_audit.py` denetimini) oku ve uygula:
+1. Tüm basılacak parçalar ile `Reference_BOM` arasında `analyzeInterference` çalıştır ve **0 çakışma** doğrula.
+>>>>>>> Stashed changes
 2. Kritik montaj eksenlerinden `SectionAnalyses` kesiti oluştur ve kesit açıkken `screenshot` alıp iç boşlukları/oturmaları görsel olarak denetle.
 3. Kesiti gizleyip (`isLightBulbOn = False`) `iso-top-right`, `front`, `top` ekran görüntüleri al.
 4. Ana montajı bozmadan `Print_Plate_Export` bileşeni içinde parçaları seçilen `Z = 0` baskı yönüne yatırıp diz; `.stl`, `.3mf` ve `.step` dosyalarını dışa aktar ve `Print_Plate_Export` görünürlüğünü kapat.
