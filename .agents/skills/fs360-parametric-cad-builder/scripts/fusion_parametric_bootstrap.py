@@ -18,6 +18,9 @@ import adsk.fusion
 MATERIAL = "PETG"         # "PLA" | "PETG" | "ABS" | "ASA"
 NOZZLE_MM = 0.4           # 0.4 | 0.6 | 0.8
 LAYER_MM = 0.2
+# printer_profile_memory.py get ciktisindan doldur:
+PRINTER_TIER = "modern_calibrated"   # "modern_calibrated" | "standard_classic"
+CALIBRATED_FIT_SLIP_MM = None        # Profilde fit_slip_calibrated=true ise o deger (malzemeyi ezer)
 COMPONENTS = ["Reference_BOM", "Enclosure_Base", "Enclosure_Lid"]
 OVERWRITE_EXISTING = False  # True: mevcut parametre ifadelerini de bu degerlere sifirla
 # Projeye ozel BOM parametreleri: (isim, ifade, birim, aciklama)
@@ -93,6 +96,17 @@ def build_base_params() -> list:
     f_press, f_slip, f_loose, f_hinge, corner = MATERIAL_FITS_MM[mat]
     # 0.6 / 0.8 mm nozzle duzeltmesi (material-tolerance-matrix.md Bolum 4)
     big_nozzle_add = 0.05 if NOZZLE_MM > 0.45 else 0.0
+    if PRINTER_TIER not in ("modern_calibrated", "standard_classic"):
+        raise ValueError(f"Gecersiz PRINTER_TIER: {PRINTER_TIER}")
+    tier_add = 0.05 if PRINTER_TIER == "standard_classic" else 0.0
+    slip = (
+        float(CALIBRATED_FIT_SLIP_MM)
+        if CALIBRATED_FIT_SLIP_MM is not None
+        else f_slip + big_nozzle_add + tier_add
+    )
+    # Kalibre slip varsa diger gecmeler ayni farkla kaydirilir
+    shift = slip - f_slip
+    elephant = 0.55 if PRINTER_TIER == "standard_classic" else 0.40
     wall_mult = 4 if NOZZLE_MM <= 0.45 else 3
 
     return [
@@ -101,11 +115,11 @@ def build_base_params() -> list:
         ("wall_t", f"{wall_mult} * nozzle_dia", "mm", "Nozzle kati dikey duvar kalinligi"),
         ("floor_t", "6 * layer_h", "mm", "Katman kati taban/tavan kalinligi"),
         ("fit_press", f"{f_press:.2f} mm", "mm", f"{mat} tek tarafli siki gecme"),
-        ("fit_slip", f"{f_slip + big_nozzle_add:.2f} mm", "mm", f"{mat} tek tarafli kayar/kapak gecme"),
-        ("fit_loose", f"{f_loose + big_nozzle_add:.2f} mm", "mm", f"{mat} tek tarafli rahat gecme"),
-        ("fit_hinge", f"{f_hinge + big_nozzle_add:.2f} mm", "mm", f"{mat} hareketli/mentese boslugu"),
+        ("fit_slip", f"{slip:.2f} mm", "mm", f"{mat} tek tarafli kayar/kapak gecme"),
+        ("fit_loose", f"{f_loose + shift:.2f} mm", "mm", f"{mat} tek tarafli rahat gecme"),
+        ("fit_hinge", f"{f_hinge + shift:.2f} mm", "mm", f"{mat} hareketli/mentese boslugu"),
         ("hole_comp", "0.2 mm", "mm", "Dikey delik cap telafisi (kumpas teshisiyle guncellenir)"),
-        ("elephant_chamfer", "0.45 mm", "mm", "Tabla temas kenari fil ayagi pahi"),
+        ("elephant_chamfer", f"{elephant:.2f} mm", "mm", "Tabla temas kenari fil ayagi pahi"),
         ("corner_r", f"{corner:.1f} mm", "mm", "Dis dikey kose radyusu (ABS/ASA warping icin >= 3)"),
         ("lip_h", "2.4 mm", "mm", "Kapak oturma dudagi yuksekligi"),
         ("lip_t", "1.2 mm", "mm", "Kapak dudagi kalinligi (min 1.0-1.2 mm / ~0.5 * wall_t)"),

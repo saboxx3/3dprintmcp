@@ -13,11 +13,11 @@ Her kriter için kullanıcının mesajını kontrol et (`1 = Net verilmiş`, `0 
 | 1 | **Proje Konsepti & Kullanım Senaryosu** | Parçanın/kutunun ne olduğu, nerede ve nasıl çalışacağı net anlatılmışsa. |
 | 2 | **Tam BOM ve Net Varyantlar** | Malzeme listesi verilmiş ve tüm modüllerin tam modeli/pini/boyutu belirsiz değilse (`0` ise eksik ölçü de sorulur). |
 | 3 | **Kritik Dış Kısıtlar / Sınır Ölçüleri** | Maksimum dış boyut, mevcut boşluk veya referans montaj ekseni verilmişse (ya da serbest olduğu söylenmişse). |
-| 4 | **FDM Filament Malzemesi** | `PLA`, `PETG`, `ABS` veya `ASA` seçimi belirtilmişse. |
-| 5 | **Yazıcı Profili** | Nozzle çapı (`0.4 mm`, `0.6 mm` vb.), katman yüksekliği ve tabla sınırı belirtilmişse. |
+| 4 | **FDM Filament Malzemesi (ZORUNLU)** | `PLA`, `Tough PLA`, `PETG`, `ABS`, `ASA`, `TPU`, `CF` vb. açıkça yazılmışsa (`0` ise **MUTLAKA SORULUR**, asla varsayılamaz!). |
+| 5 | **Yazıcı Profili (Hafıza Öncelikli)** | Hafızada (`printer_profile.json`) kayıt varsa **otomatik `1` sayılır ve tekrar sorulmaz!** Kayıt yoksa kullanıcı model/nozzle/tabla verdiğinde `1` sayılır (`0` ise **1 defalık sorulup hafızaya kaydedilir**). |
 | 6 | **Birleştirme & Kapatma Yöntemi** | Heat-set insert, somun tuzağı, doğrudan vida, snap-fit veya tek parça gövde tercihi verilmişse. |
 | 7 | **Port, Ekran, Buton & Kablo Çıkışları** | Hangi portların/ekranların dışa açık olacağı ve kabloların hangi yönden çıkacağı belirtilmişse. |
-| 8 | **Çalışma Ortamı & Mekanik Yük** | İç/dış mekan, sıcaklık (motor/güneş/elektronik ısısı), titreşim veya taşıyacağı yük belirtilmişse. |
+| 8 | **Çalışma Ortamı, Mekanik Yük & Süre** | İç/dış mekan, sıcaklık, titreşim, taşınacak yük (kg/N) ve yükün anlık mı sürekli statik mi (sünme/creep) olduğu belirtilmişse. |
 | 9 | **Sabitleme / Montaj Yüzeyi** | Masaüstü ayak, duvar montajı, 2020/2040 profil, DIN ray, mıknatıs veya elde kullanım netse. |
 | 10 | **Estetik, Soğutma & Ergonomi** | Havalandırma deliği, köşe pah/radyüs, kapak açılma yönü, kabartma/oyma yazı tercihi belirtilmişse. |
 
@@ -34,7 +34,9 @@ Toplam puan (`S = 0..10`) hesaplanır ve **soru sayısı tam olarak 5–10 aral�
 | `3 – 4` | **Az Detaylı** | **8 – 9 soru** | Eksik kriterlerin tamamı + BOM varyantları + filament/nozzle + montaj ve port yönleri. |
 | `0 – 2` | **Çok Genel / Eksik** | **10 soru** | **1. soru mutlaka Proje Konsepti & Kullanımı** (belirtilmediyse) ve eksik BOM listesi olur; kalan 8–9 soru malzeme, yazıcı, birleştirme, erişim ve montaj kısıtlarını toplar. |
 
-> **Altın Kural:** Soru sayısı hiçbir zaman 5'in altına düşmez, 10'un üstüne çıkmaz. Eksik kriter sayısı 5'ten azsa (ör. `S = 9`), kalan kontenjan **üretime ve montaja doğrudan etki eden derinleştirici mühendislik sorularıyla** (ör. kablo çıkış yönü, tolerance tightness: sıkı/rahat, görünür yüzey kalitesi, vida başı gömme tercihi, slicer vs model çekme payı) 5'e tamamlanır.
+> **Altın Kural 1 (Soru Sayısı):** Soru sayısı hiçbir zaman 5'in altına düşmez, 10'un üstüne çıkmaz. Eksik kriter sayısı 5'ten azsa (ör. `S = 9`), kalan kontenjan **üretime ve montaja doğrudan etki eden derinleştirici mühendislik sorularıyla** 5'e tamamlanır.
+> **Altın Kural 2 (Zorunlu Malzeme Sorusu):** Kriter #4 (`FDM Filament Malzemesi`) kullanıcı mesajında `0` ise, `S` puanı kaç olursa olsun **sorulacak 5–10 sorunun içinde mutlaka açıkça yer almak zorundadır** ("Hangi FDM malzemeyle baskı alacaksınız?"). Ajan asla varsayılan malzeme uydurarak devam edemez.
+> **Altın Kural 3 (1 Defalık Yazıcı Modeli Hafızası):** Önce `printer_profile_memory.py get` kontrol edilir. Kayıt varsa yazıcı modeli tekrar sorulmaz (yalnızca tek satırda hatırlatılır). Kayıt yoksa yazıcı modeli 1 defalık sorulup kalıcı hafızaya kaydedilir.
 
 ---
 
@@ -50,7 +52,8 @@ Toplam puan (`S = 0..10`) hesaplanır ve **soru sayısı tam olarak 5–10 aral�
 
 - **Konsept (Sadece belirtilmediyse #1):** "Bu parçalarla tam olarak ne tasarlamak istiyorsunuz? (Örn. masaüstü akıllı sensör kutusu, 2020 profile takılan motor braketi, elde tutulan test aparatı; cihazın kullanım duruşu nasıl olacak?)"
 - **Belirsiz BOM Varyantı / Resmi Ölçü:** "Listenizdeki `<Parça>` için piyasada birden fazla PCB/gövde varyantı var (örn. 30-pin vs 38-pin ESP32, M8 vs M11 DC jak). Elinizdeki tam üretici model kodunu/linkini veya kumpasla dış en×boy×delik ekseni ölçülerini paylaşabilir misiniz?"
-- **FDM Filament & Ortam:** "Hangi FDM filamentle basacaksınız (`PLA`, `PETG`, `ABS`, `ASA`) ve parça yüksek ısı (motor/güneş/güç modülü >50°C) veya dış mekan görecek mi?"
+- **FDM Filament & Ortam (BELİRTİLMEDİYSE MUTLAKA SOR):** "Hangi FDM malzemeyle/filamentle baskı alacaksınız (`PLA`, `PETG`, `ABS`, `ASA`, `CF` katkılı vb.)? Ayrıca parça yüksek ısı (motor/güneş/elektronik >50°C), dış mekan veya sürekli statik yük görecek mi?"
+- **Mekanik Yük, Yön & Süre (Yük Taşıyan Parçalarda):** "Parça ne kadar yük taşıyacak (yaklaşık kg/N), yük hangi yönden gelecek ve bu yük kısa süreli mi yoksa sürekli statik / titreşimli mi (PLA sünme ve katman yönü hesabı için)?"
 - **Yazıcı Nozzle & Tabla:** "Nozzle çapınız (`0.4 mm` varsayılan, `0.6 mm` vb.), hedef katman yüksekliğiniz (`0.20 mm` varsayılan) ve baskı tablanızın X×Y×Z sınırı nedir?"
 - **Birleştirme & Sök-Tak:** "Kapak ve parça birleşiminde hangi yöntemi tercih edersiniz? (M3 pirinç heat-set insert, gömülü altıgen/kare somun tuzağı, doğrudan vida dişi veya desteksiz XY snap-fit klips)"
 - **Port, Ekran & Kablo Çıkışı:** "Hangi portların/ekranların/butonların dışarıdan erişilebilir olması gerekiyor ve güç/veri kabloları kutunun hangi yüzünden (`arka`, `sağ`, `alt`) çıkmalı?"

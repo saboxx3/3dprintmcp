@@ -7,3 +7,5 @@ exports/
 *.stp
 .DS_Store
 Thumbs.db
+.fs360_3dprint/
+printer_profile.json

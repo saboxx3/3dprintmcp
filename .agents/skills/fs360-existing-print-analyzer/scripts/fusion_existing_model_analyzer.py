@@ -217,7 +217,7 @@ def run(_context: str):
     if mesh_count > 0:
         print(
             "  [BILGI] Tasarimda Mesh (STL/OBJ) govdeler var; detayli delik/cikinti analizi icin "
-            "Mesh -> Convert Mesh (BRep) veya yerel `tests/sample_stl_audit.py` kullanilabilir."
+            "Mesh -> Convert Mesh (BRep) veya `scripts/stl_mesh_audit.py` kullanilabilir."
         )
 
     for owner_name, body in bodies:

@@ -21,8 +21,10 @@ Bu skill iki senaryoda devreye girer:
 
 ## Akış A — Açık Fusion 360 / İçe Aktarılmış Model Analizi
 
+> **ZORUNLU MALZEME KONTROLÜ:** Kullanıcı analiz istediği model için hangi FDM filamentle (`PLA`, `PETG`, `ABS`, `ASA` vb.) baskı alacağını belirtmediyse, analizi veya tolerans/mukavemet tavsiyesini kesinleştirmeden önce **mutlaka hangi malzemeyle basacağını sor**.
+
 1. **Salt-Okunur Denetim Scriptini Çalıştır:**
-   - [fusion_existing_model_analyzer.py](./scripts/fusion_existing_model_analyzer.py) scriptini `fusion_mcp_execute` (`featureType: "script"`, `readOnly: true`) ile çalıştır.
+   - [fusion_existing_model_analyzer.py](./scripts/fusion_existing_model_analyzer.py) ve yük taşıyan parçalarda `../fs360-structural-strength-design/scripts/fusion_structural_reinforcer_audit.py` scriptlerini `fusion_mcp_execute` (`featureType: "script"`, `readOnly: true`) ile çalıştır.
    - Bu script açık tasarımın hiçbir yerini değiştirmez ve şunları `mm` cinsinden raporlar:
      - Katı/yüzey/mesh durumu, dış zarf (`X x Y x Z mm`), hacim ve tahmini filament gramajı,
      - `Z_min` tabla temas alanı (`mm²`) ve taban `45°` fil ayağı pahı durumu,
@@ -38,7 +40,7 @@ Bu skill iki senaryoda devreye girer:
    - **UYARI (Destek / Tolerans Riski):** `>45°` çıkıntı alanları, fil ayağı pahı eksikliği, `> Ø6 mm` yatay dairesel delik, `PLA` ile yüksek ısı riski.
    - **BİLGİ (Üretim Özeti):** Dış boyut, hacim, yaklaşık gramaj ve önerilen tabla yönü.
 
-> Eğer kullanıcının yalnızca yerel bir `.stl` dosyası varsa (Fusion 360 açık değilse), çalışma alanındaki `tests/sample_stl_audit.py <dosya.stl>` aracı da mesh analizi için kullanılabilir.
+> Eğer kullanıcının yalnızca yerel bir `.stl` dosyası varsa (Fusion 360 açık değilse), [stl_mesh_audit.py](./scripts/stl_mesh_audit.py) (`python -B "<SKILL_DIR>/scripts/stl_mesh_audit.py" <dosya.stl>`) CLI aracı da mesh analizi için kullanılabilir.
 
 ---
 
