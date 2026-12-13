@@ -4,12 +4,15 @@ Desteklenen uzantılar: .step, .stp, .stl, .3mf, .obj
 1. Dosyayı içe aktarır, mm cinsinden dış boyutunu ve olası inch/metre birim
    uyuşmazlıklarını raporlar.
 2. Orijinal gövdeyi gizli `Original_Reference` bileşeninde yedekler.
-3. Çalışma kopyasını `Remix_Workspace` bileşenine alır, Z_min = 0 ve
-   X/Y merkez = (0, 0) olacak şekilde hizalar; üçgen sayısı uygunsa
-   Mesh -> BRep dönüşüm durumunu raporlar.
-4. `remix_orig_x`, `remix_orig_y`, `remix_orig_z` User Parameters oluşturur.
+3. Çalışma kopyasını `Remix_Workspace` bileşenine alır; TÜM gövdeleri birlikte
+   (göreli konumları bozmadan) Z_min = 0 ve X/Y merkez = (0, 0) olacak şekilde
+   hizalar; üçgen sayısı uygunsa Mesh -> BRep dönüşümü yapar.
+4. `remix_orig_x`, `remix_orig_y`, `remix_orig_z` User Parameters oluşturur
+   (tüm gövdelerin birleşik zarfı).
 
-Not: Hata yutan try/except içermez.
+Not: Hata yutan try/except içermez. `MeshConvertFeatureInput` ve
+`meshTransformFeatures` imzalarını şüphede `fusion_mcp_read`
+(`apiDocumentation`) ile doğrulayın.
 """
 
 import os
@@ -19,10 +22,12 @@ import adsk.fusion
 
 # --- Projeye Gore Uyarlanacak Ayarlar ---
 SOURCE_FILE = os.path.join(os.path.expanduser("~"), "Desktop", "input_model.stl")
+MESH_UNITS = "mm"  # "mm" | "cm" | "m" | "in" -> STL/OBJ birimi biliniyorsa
 CENTER_XY = True
 GROUND_TO_Z0 = True
 AUTO_CONVERT_FACETED_BREP = True
 MAX_FACET_TRIANGLES = 20000
+ALLOW_REIMPORT = False  # True: Remix_Workspace doluyken yine de ekle (kopya olusur!)
 
 
 def ensure_component(root_comp: adsk.fusion.Component, name: str) -> adsk.fusion.Occurrence:
@@ -52,38 +57,70 @@ def upsert_param(
     return user_params.add(name, adsk.core.ValueInput.createByString(expr), "mm", comment)
 
 
-def align_mesh_to_origin_z0(mesh_body: adsk.fusion.MeshBody):
-    """MeshBody'yi XY merkezine ve Z=0 tabanina tasir."""
-    bb = mesh_body.boundingBox
-    dx = -0.5 * (bb.minPoint.x + bb.maxPoint.x) if CENTER_XY else 0.0
-    dy = -0.5 * (bb.minPoint.y + bb.maxPoint.y) if CENTER_XY else 0.0
-    dz = -bb.minPoint.z if GROUND_TO_Z0 else 0.0
+def mesh_unit_enum(unit: str):
+    units = {
+        "mm": adsk.fusion.MeshUnits.MillimeterMeshUnit,
+        "cm": adsk.fusion.MeshUnits.CentimeterMeshUnit,
+        "m": adsk.fusion.MeshUnits.MeterMeshUnit,
+        "in": adsk.fusion.MeshUnits.InchMeshUnit,
+    }
+    return units[unit]
 
+
+def union_bbox(bodies: list):
+    """Govde listesinin birlesik zarfini (cm) (min_xyz, max_xyz) olarak dondurur."""
+    mins = [1e9, 1e9, 1e9]
+    maxs = [-1e9, -1e9, -1e9]
+    for b in bodies:
+        bb = b.boundingBox
+        lo = (bb.minPoint.x, bb.minPoint.y, bb.minPoint.z)
+        hi = (bb.maxPoint.x, bb.maxPoint.y, bb.maxPoint.z)
+        for k in range(3):
+            mins[k] = min(mins[k], lo[k])
+            maxs[k] = max(maxs[k], hi[k])
+    return mins, maxs
+
+
+def alignment_matrix(bodies: list) -> adsk.core.Matrix3D:
+    """Tum govdeleri TEK BLOK halinde XY merkeze ve Z=0'a tasiyan matris."""
+    mins, maxs = union_bbox(bodies)
     mat = adsk.core.Matrix3D.create()
-    mat.translation = adsk.core.Vector3D.create(dx, dy, dz)
-    mesh_feats = mesh_body.parentComponent.features.meshTransformFeatures
-    if mesh_feats is not None:
-        bodies_col = adsk.core.ObjectCollection.create()
-        bodies_col.add(mesh_body)
-        t_in = mesh_feats.createInput(bodies_col, mat)
-        mesh_feats.add(t_in)
+    mat.translation = adsk.core.Vector3D.create(
+        -0.5 * (mins[0] + maxs[0]) if CENTER_XY else 0.0,
+        -0.5 * (mins[1] + maxs[1]) if CENTER_XY else 0.0,
+        -mins[2] if GROUND_TO_Z0 else 0.0,
+    )
+    return mat
 
 
-def align_brep_to_origin_z0(comp: adsk.fusion.Component, body: adsk.fusion.BRepBody):
-    """BRepBody'yi XY merkezine ve Z=0 tabanina tasir."""
-    bb = body.boundingBox
-    dx = -0.5 * (bb.minPoint.x + bb.maxPoint.x) if CENTER_XY else 0.0
-    dy = -0.5 * (bb.minPoint.y + bb.maxPoint.y) if CENTER_XY else 0.0
-    dz = -bb.minPoint.z if GROUND_TO_Z0 else 0.0
-
-    mat = adsk.core.Matrix3D.create()
-    mat.translation = adsk.core.Vector3D.create(dx, dy, dz)
-    bodies_col = adsk.core.ObjectCollection.create()
-    bodies_col.add(body)
+def move_bodies(comp: adsk.fusion.Component, bodies: list, mat: adsk.core.Matrix3D) -> None:
+    """BRep veya Mesh govdeleri tek bir Move feature ile tasir."""
+    col = adsk.core.ObjectCollection.create()
+    for b in bodies:
+        col.add(b)
     move_feats = comp.features.moveFeatures
-    m_in = move_feats.createInput2(bodies_col)
+    m_in = move_feats.createInput2(col)
     m_in.defineAsFreeMove(mat)
     move_feats.add(m_in)
+
+
+def report_and_store_size(design: adsk.fusion.Design, bodies: list, label: str) -> float:
+    mins, maxs = union_bbox(bodies)
+    sx, sy, sz = [(maxs[k] - mins[k]) * 10.0 for k in range(3)]
+    print(f"{label} TOPLAM ZARF: {sx:.2f} x {sy:.2f} x {sz:.2f} mm ({len(bodies)} govde)")
+    up = design.userParameters
+    upsert_param(up, "remix_orig_x", sx, "Orijinal X boyutu (birlesik zarf)")
+    upsert_param(up, "remix_orig_y", sy, "Orijinal Y boyutu (birlesik zarf)")
+    upsert_param(up, "remix_orig_z", sz, "Orijinal Z boyutu (birlesik zarf)")
+    largest = max(sx, sy, sz)
+    if largest < 5.0:
+        print(
+            "  [UYARI - BIRIM] Boyut 5 mm altinda! Dosya inch (x25.4) veya metre (x1000) "
+            "kaydedilmis olabilir. MESH_UNITS ayarini kullanicıyla teyit edip yeniden ice aktarin."
+        )
+    elif largest > 1000.0:
+        print("  [UYARI - BIRIM] Boyut 1000 mm ustunde! Birim carpanini (cm/m) kontrol edin.")
+    return largest
 
 
 def run(_context: str):
@@ -107,73 +144,76 @@ def run(_context: str):
     ref_comp = ref_occ.component
     work_comp = work_occ.component
 
+    already = work_comp.bRepBodies.count + work_comp.meshBodies.count
+    if already > 0 and not ALLOW_REIMPORT:
+        raise RuntimeError(
+            f"Remix_Workspace zaten {already} govde iceriyor. Ayni dosyayi ikinci kez "
+            "ice aktarmamak icin durduruldu; once temizleyin veya ALLOW_REIMPORT = True yapin."
+        )
+
     ext = os.path.splitext(SOURCE_FILE)[1].lower()
     import_mgr = app.importManager
+    temp_brep = adsk.fusion.TemporaryBRepManager.get()
 
     if ext in (".step", ".stp"):
         stp_opts = import_mgr.createSTEPImportOptions(SOURCE_FILE)
         import_mgr.importToTarget(stp_opts, work_comp)
-        temp_brep = adsk.fusion.TemporaryBRepManager.get()
+
+        work_bodies = [work_comp.bRepBodies.item(i) for i in range(work_comp.bRepBodies.count)]
+        if not work_bodies:
+            raise RuntimeError("STEP icinden Remix_Workspace'e BRep govde gelmedi (alt bilesenlere gitmis olabilir).")
+        move_bodies(work_comp, work_bodies, alignment_matrix(work_bodies))
+
+        # Hizalanmis halin yedegi (karsilastirma icin ayni koordinatta)
         base_feat = ref_comp.features.baseFeatures.add()
         base_feat.startEdit()
-        for i in range(work_comp.bRepBodies.count):
-            src_b = work_comp.bRepBodies.item(i)
-            align_brep_to_origin_z0(work_comp, src_b)
-            cloned = temp_brep.copy(src_b)
-            ref_comp.bRepBodies.add(cloned, base_feat)
+        for b in work_bodies:
+            ref_comp.bRepBodies.add(temp_brep.copy(b), base_feat)
         base_feat.finishEdit()
         ref_occ.isLightBulbOn = False
 
-        for i in range(work_comp.bRepBodies.count):
-            b = work_comp.bRepBodies.item(i)
+        for b in work_bodies:
             bb = b.boundingBox
-            sx = (bb.maxPoint.x - bb.minPoint.x) * 10.0
-            sy = (bb.maxPoint.y - bb.minPoint.y) * 10.0
-            sz = (bb.maxPoint.z - bb.minPoint.z) * 10.0
-            print(f"IMPORTED BREP '{b.name}': {sx:.2f} x {sy:.2f} x {sz:.2f} mm")
-            if i == 0:
-                upsert_param(design.userParameters, "remix_orig_x", sx, "Orijinal X boyutu")
-                upsert_param(design.userParameters, "remix_orig_y", sy, "Orijinal Y boyutu")
-                upsert_param(design.userParameters, "remix_orig_z", sz, "Orijinal Z boyutu")
+            print(
+                f"IMPORTED BREP '{b.name}': "
+                f"{(bb.maxPoint.x - bb.minPoint.x) * 10.0:.2f} x "
+                f"{(bb.maxPoint.y - bb.minPoint.y) * 10.0:.2f} x "
+                f"{(bb.maxPoint.z - bb.minPoint.z) * 10.0:.2f} mm"
+            )
+        report_and_store_size(design, work_bodies, "STEP")
         return
 
     if ext in (".stl", ".3mf", ".obj"):
-        # Once referans yedek, sonra calisma kopyasi ekle
-        ref_meshes = ref_comp.meshBodies.add(
-            SOURCE_FILE, adsk.fusion.MeshUnits.MillimeterMeshUnit
-        )
-        _ = ref_meshes
+        units = mesh_unit_enum(MESH_UNITS)
+
+        # Parametrik tasarimda mesh govdeleri bir BaseFeature icine eklenmelidir
+        ref_base = ref_comp.features.baseFeatures.add()
+        ref_base.startEdit()
+        ref_comp.meshBodies.add(SOURCE_FILE, units, ref_base)
+        ref_base.finishEdit()
         ref_occ.isLightBulbOn = False
 
-        work_meshes = work_comp.meshBodies.add(
-            SOURCE_FILE, adsk.fusion.MeshUnits.MillimeterMeshUnit
-        )
+        work_base = work_comp.features.baseFeatures.add()
+        work_base.startEdit()
+        work_meshes = work_comp.meshBodies.add(SOURCE_FILE, units, work_base)
+        work_base.finishEdit()
         print(f"IMPORTED MESH COUNT: {work_meshes.count}")
 
-        for idx in range(work_meshes.count):
-            mb = work_meshes.item(idx)
-            align_mesh_to_origin_z0(mb)
-            bb = mb.boundingBox
-            sx = (bb.maxPoint.x - bb.minPoint.x) * 10.0
-            sy = (bb.maxPoint.y - bb.minPoint.y) * 10.0
-            sz = (bb.maxPoint.z - bb.minPoint.z) * 10.0
-            tri_count = mb.displayMesh.triangleCount if mb.displayMesh is not None else -1
-            print(
-                f"  MESH #{idx+1} '{mb.name}': {sx:.2f} x {sy:.2f} x {sz:.2f} mm | "
-                f"Ucgen: {tri_count}"
-            )
-            if max(sx, sy, sz) < 5.0:
-                print(
-                    "  [UYARI - BIRIM] Boyut 5 mm altinda! Dosya inch/metre kaydedilmis "
-                    "olabilir (25.4x olcek kontrolu yapin)."
-                )
-            elif max(sx, sy, sz) > 1000.0:
-                print("  [UYARI - BIRIM] Boyut 1000 mm ustunde! Birim carpanini kontrol edin.")
+        meshes = [work_meshes.item(i) for i in range(work_meshes.count)]
+        if not meshes:
+            raise RuntimeError("Mesh ice aktarilamadi.")
 
-            if idx == 0:
-                upsert_param(design.userParameters, "remix_orig_x", sx, "Orijinal X boyutu")
-                upsert_param(design.userParameters, "remix_orig_y", sy, "Orijinal Y boyutu")
-                upsert_param(design.userParameters, "remix_orig_z", sz, "Orijinal Z boyutu")
+        # Referans yedegi de ayni matrisle hizala ki karsilastirma birebir olsun
+        mat = alignment_matrix(meshes)
+        move_bodies(work_comp, meshes, mat)
+        ref_meshes = [ref_comp.meshBodies.item(i) for i in range(ref_comp.meshBodies.count)]
+        move_bodies(ref_comp, ref_meshes, mat)
+
+        report_and_store_size(design, meshes, "MESH")
+
+        for idx, mb in enumerate(meshes):
+            tri_count = mb.displayMesh.triangleCount if mb.displayMesh is not None else -1
+            print(f"  MESH #{idx+1} '{mb.name}': Ucgen: {tri_count}")
 
             if AUTO_CONVERT_FACETED_BREP and 0 < tri_count <= MAX_FACET_TRIANGLES:
                 conv_feats = work_comp.features.meshConvertFeatures

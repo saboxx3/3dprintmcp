@@ -9,7 +9,7 @@ Tüm ölçüler **milimetre (`mm`)** cinsindendir. Fusion 360 Python API'sine ya
 > Aşağıdaki değerler standart nominal ölçülerdir; 3D baskı geçiş delik ve kafa yuvası boşlukları için `fs360-fdm-dfam-rules/references/material-tolerance-matrix.md` tablosundaki clearance değerini ekle.
 
 ### ISO 4762 (DIN 912) İmbus / Silindirik Başlı (SHCS)
-| Boyut | Diş Adımı | Kafa Çapı (`dk` maks) | Kafa Yüksekliği (`k` maks) | Önerilen Yuva Çapı (`+0.4 mm`) |
+| Boyut | Diş Adımı | Kafa Çapı (`dk` maks) | Kafa Yüksekliği (`k` maks) | Önerilen Yuva Çapı (`+0.4..0.6 mm`) |
 | :---: | :---: | :---: | :---: | :---: |
 | `M2` | 0.4 | 3.80 | 2.00 | 4.20 |
 | `M2.5` | 0.45 | 4.50 | 2.50 | 4.90 |
@@ -19,15 +19,17 @@ Tüm ölçüler **milimetre (`mm`)** cinsindendir. Fusion 360 Python API'sine ya
 | `M6` | 1.0 | 10.00 | 6.00 | 10.60 |
 | `M8` | 1.25 | 13.00 | 8.00 | 13.60 |
 
-### ISO 7380 Bombe Başlı & ISO 10642 Havşa Başlı (90° Countersunk)
-| Boyut | ISO 7380 `dk` | ISO 7380 `k` | ISO 10642 `dk` (maks) | ISO 10642 `k` (maks) | Havşa Açısı |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| `M2` | 3.50 | 1.30 | 4.00 | 1.20 | 90° |
-| `M2.5` | 4.50 | 1.50 | 5.00 | 1.50 | 90° |
-| `M3` | 5.70 | 1.65 | 6.00 | 1.70 | 90° |
-| `M4` | 7.60 | 2.20 | 8.00 | 2.30 | 90° |
-| `M5` | 9.50 | 2.75 | 10.00 | 2.80 | 90° |
-| `M6` | 10.50 | 3.30 | 12.00 | 3.30 | 90° |
+### ISO 7380 Bombe Başlı & Havşa Başlı (90° Countersunk: DIN 7991 / ISO 10642)
+| Boyut | ISO 7380 `dk` | ISO 7380 `k` | DIN 7991 `dk` | DIN 7991 `k` | ISO 10642 `dk` (teorik maks) | ISO 10642 `k` (maks) |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `M2` | 3.50 | 1.30 | 4.00 | 1.20 | — | — |
+| `M2.5` | 4.50 | 1.50 | 5.00 | 1.50 | — | — |
+| `M3` | 5.70 | 1.65 | 6.00 | 1.70 | 6.72 | 1.86 |
+| `M4` | 7.60 | 2.20 | 8.00 | 2.30 | 8.96 | 2.48 |
+| `M5` | 9.50 | 2.75 | 10.00 | 2.80 | 11.20 | 3.10 |
+| `M6` | 10.50 | 3.30 | 12.00 | 3.30 | 13.44 | 3.72 |
+
+> **Havşa yuvası kuralı:** Kullanıcının vidası DIN mi ISO mu bilinmiyorsa havşa yuvasını **ISO 10642 teorik `dk` + `0.2 mm`** çapında, `90°` açıyla aç (ör. `M3` → `Ø6.9 mm`). DIN 7991 ölçüsüyle açılan yuvada ISO vidanın kafası yüzeyden taşar.
 
 ---
 
@@ -49,7 +51,7 @@ Tüm ölçüler **milimetre (`mm`)** cinsindendir. Fusion 360 Python API'sine ya
 
 ## 3. Pirinç Heat-Set Insert Standartları (CNC Kitchen / Ruthex Tipi)
 
-> **Kural:** Delik derinliği mutlaka `insert_len + 1.5 mm` olmalıdır (vida ucu taşması/eriyik akışı için). Kule dış çapı (`boss_od`) en az `2.0 * hole_dia` veya `hole_dia + 3.2 mm` (min 2 tam duvar halkası per tarafta) olmalıdır.
+> **Kural:** Delik derinliği mutlaka `insert_len + 1.5 mm` olmalıdır (vida ucu taşması/eriyik akışı için). Kule dış çapı `boss_od = max(2.0 * D, D + 3.2 mm)` olmalıdır (her tarafta en az 4 × 0.4 mm duvar halkası). Aşağıdaki tablo bu formülle hesaplanmıştır.
 
 | Boyut | Tipik Insert Dış Çapı | Tipik Insert Boyu | Fusion Delik Çapı (`D`) | Min Delik Derinliği | Min Kule Dış Çapı (`boss_od`) |
 | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -57,9 +59,9 @@ Tüm ölçüler **milimetre (`mm`)** cinsindendir. Fusion 360 Python API'sine ya
 | `M2.5` | 4.00 | 4.0 – 5.7 | `3.50 – 3.60` | `insert_len + 1.5` | `7.20` |
 | `M3` (Kısa) | 4.60 | 4.0 | `4.00` | `5.50` | `8.00` |
 | `M3` (Std) | 4.60 | 5.7 | `4.00` | `7.20` | `8.00` |
-| `M4` | 6.30 | 8.1 | `5.60` | `9.60` | `10.50` |
-| `M5` | 7.10 | 9.5 | `6.40` | `11.00` | `12.00` |
-| `M6` | 8.70 | 12.7 | `8.00` | `14.50` | `14.50` |
+| `M4` | 6.30 | 8.1 | `5.60` | `9.60` | `11.20` |
+| `M5` | 7.10 | 9.5 | `6.40` | `11.00` | `12.80` |
+| `M6` | 8.70 | 12.7 | `8.00` | `14.20` | `16.00` |
 
 > **Önemli:** Kullanıcının elinde kısa (`M3x4`) veya farklı marka (`Voron M3x5x4`) insert varsa Faz 2'de teyit et.
 

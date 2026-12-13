@@ -11,13 +11,29 @@ Kontroller:
 - Çoklu gövdelerde gerçek çakışma ve 0.00 mm sıfır-boşluk temas tespiti
 """
 
-import math
 import adsk.core
 import adsk.fusion
 
 
-EXCLUDED_PREFIXES = ("Reference_BOM", "Print_Plate_Export", "Test_Coupons_Export")
+REFERENCE_PREFIXES = ("Reference_BOM",)
+IGNORED_PREFIXES = (
+    "Original_Reference",
+    "Print_Plate_Export",
+    "Test_Coupons_Export",
+    "Remix_Output_Export",
+    "Maker_FDM_Fit_Gauge",
+)
 NOMINAL_METRIC_HOLES_MM = (2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0)
+CURVED_FACE_SAMPLES = 6  # Egri yuzeylerde u x v ornek grid boyutu (cikinti orani icin)
+OVERHANG_NZ = -0.7071    # cos(135 deg): 45 dereceden yatik asagi bakan yuzey
+
+
+def path_has_prefix(occ: adsk.fusion.Occurrence, prefixes: tuple) -> bool:
+    """Occurrence yolundaki herhangi bir segment oneke uyuyorsa True (ic ice bilesenler dahil)."""
+    for seg in occ.fullPathName.split("+"):
+        if seg.startswith(prefixes):
+            return True
+    return False
 
 
 def collect_target_bodies(root_comp: adsk.fusion.Component):
@@ -29,14 +45,45 @@ def collect_target_bodies(root_comp: adsk.fusion.Component):
         bodies.append((root_comp.name, root_comp.bRepBodies.item(i)))
 
     for occ in root_comp.allOccurrences:
-        cname = occ.component.name
-        if cname.startswith("Print_Plate_Export") or cname.startswith("Test_Coupons_Export"):
+        if path_has_prefix(occ, IGNORED_PREFIXES):
             continue
-        target = ref_bodies if cname.startswith("Reference_BOM") else bodies
+        target = ref_bodies if path_has_prefix(occ, REFERENCE_PREFIXES) else bodies
         for j in range(occ.bRepBodies.count):
-            target.append((cname, occ.bRepBodies.item(j)))
+            target.append((occ.name, occ.bRepBodies.item(j)))
 
     return bodies, ref_bodies
+
+
+def curved_overhang_fraction(face: adsk.fusion.BRepFace) -> float:
+    """Egri yuzeyin >45 derece asagi bakan kisminin yaklasik oranini (0..1) dondurur.
+
+    Tek nokta (pointOnFace) normali yatay bir silindir delik icin rastgele sonuc verir;
+    bu yuzden parametrik grid uzerinde ornekleme yapilir.
+    """
+    ev = face.evaluator
+    ok_r, prange = ev.parametricRange()
+    if not ok_r:
+        return 0.0
+    n = CURVED_FACE_SAMPLES
+    params = []
+    for iu in range(n):
+        for iv in range(n):
+            u = prange.minPoint.x + (iu + 0.5) / n * (prange.maxPoint.x - prange.minPoint.x)
+            v = prange.minPoint.y + (iv + 0.5) / n * (prange.maxPoint.y - prange.minPoint.y)
+            p2 = adsk.core.Point2D.create(u, v)
+            if ev.isParameterOnFace(p2):
+                params.append(p2)
+    if not params:
+        return 0.0
+    ok_n, normals = ev.getNormalsAtParameters(params)
+    if not ok_n:
+        return 0.0
+    down = 0
+    for nv in normals:
+        nv.normalize()
+        if nv.z < OVERHANG_NZ:
+            down += 1
+    return down / float(len(normals))
 
 
 def analyze_body_fdm(owner_name: str, body: adsk.fusion.BRepBody):
@@ -88,11 +135,10 @@ def analyze_body_fdm(owner_name: str, body: adsk.fusion.BRepBody):
             elif normal.z < -0.96 and abs(f_bb.minPoint.z - min_z_cm) >= 0.015:
                 bridge_area_mm2 += area_mm2
                 overhang_area_mm2 += area_mm2
-            elif normal.z < -0.7071 and abs(f_bb.minPoint.z - min_z_cm) >= 0.015:
+            elif normal.z < OVERHANG_NZ and abs(f_bb.minPoint.z - min_z_cm) >= 0.015:
                 overhang_area_mm2 += area_mm2
-        else:
-            if normal.z < -0.7071 and face.boundingBox.minPoint.z > min_z_cm + 0.02:
-                overhang_area_mm2 += area_mm2
+        elif face.boundingBox.minPoint.z > min_z_cm + 0.02:
+            overhang_area_mm2 += area_mm2 * curved_overhang_fraction(face)
 
         # Ic silindirik delik kontrolu
         if geom.surfaceType == adsk.core.SurfaceTypes.CylinderSurfaceType:
@@ -143,7 +189,8 @@ def analyze_body_fdm(owner_name: str, body: adsk.fusion.BRepBody):
 
     for c in criticals:
         print("  [KRITIK]", c)
-    for w in warnings:
+    # Bir delik genelde 2 yarim silindir yuzden olusur; ayni uyariyi tekrar basma
+    for w in dict.fromkeys(warnings):
         print("  [UYARI]", w)
     if not criticals and not warnings:
         print("  [OK] Temel FDM geometri taramasi temiz.")

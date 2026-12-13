@@ -4,11 +4,35 @@ Bu şablon doğrudan `fusion_mcp_execute` (featureType: "script") içine
 uyarlanarak çalıştırılmak üzere tasarlanmıştır:
 - İç birim dönüşümü: 1 cm = 10 mm -> mm(val)
 - Hata yutan try/except içermez (MCP kuralı).
-- Standart FDM User Parameters ve bileşen iskeletini kurar.
+- `MATERIAL` ve `NOZZLE_MM` seçimine göre material-tolerance-matrix.md'deki
+  FDM toleranslarını otomatik seçer.
+- Var olan parametreleri varsayılan olarak EZMEZ (teşhis sonrası elle ayarlanan
+  `fit_slip` vb. değerler yeniden çalıştırmada korunur).
 """
 
 import adsk.core
 import adsk.fusion
+
+
+# --- Projeye Gore Uyarlanacak Ayarlar ---
+MATERIAL = "PETG"         # "PLA" | "PETG" | "ABS" | "ASA"
+NOZZLE_MM = 0.4           # 0.4 | 0.6 | 0.8
+LAYER_MM = 0.2
+COMPONENTS = ["Reference_BOM", "Enclosure_Base", "Enclosure_Lid"]
+OVERWRITE_EXISTING = False  # True: mevcut parametre ifadelerini de bu degerlere sifirla
+# Projeye ozel BOM parametreleri: (isim, ifade, birim, aciklama)
+EXTRA_PARAMS = [
+    # ("pcb_len", "85.0 mm", "mm", "RPi 4B kart boyu - datasheets.raspberrypi.com"),
+]
+
+# material-tolerance-matrix.md ile birebir (tek tarafli, 0.4 mm nozzle)
+MATERIAL_FITS_MM = {
+    #        fit_press, fit_slip, fit_loose, fit_hinge, corner_r
+    "PLA": (0.06, 0.20, 0.30, 0.35, 2.0),
+    "PETG": (0.08, 0.25, 0.35, 0.40, 2.0),
+    "ABS": (0.10, 0.28, 0.38, 0.42, 3.0),
+    "ASA": (0.10, 0.28, 0.38, 0.42, 3.0),
+}
 
 
 def mm(val: float) -> float:
@@ -22,15 +46,20 @@ def upsert_param(
     expr: str,
     unit: str,
     comment: str,
-) -> adsk.fusion.UserParameter:
-    """UserParameter varsa ifadesini günceller, yoksa yeni oluşturur."""
+) -> str:
+    """UserParameter yoksa olusturur; varsa OVERWRITE_EXISTING'e gore gunceller.
+
+    Donus: "created" | "updated" | "kept"
+    """
     existing = user_params.itemByName(name)
     if existing is not None:
+        if not OVERWRITE_EXISTING:
+            return "kept"
         existing.expression = expr
         existing.comment = comment
-        return existing
-    val_input = adsk.core.ValueInput.createByString(expr)
-    return user_params.add(name, val_input, unit, comment)
+        return "updated"
+    user_params.add(name, adsk.core.ValueInput.createByString(expr), unit, comment)
+    return "created"
 
 
 def ensure_component(
@@ -42,8 +71,7 @@ def ensure_component(
         occ = root_comp.occurrences.item(i)
         if occ.component.name == comp_name:
             return occ
-    transform = adsk.core.Matrix3D.create()
-    occ = root_comp.occurrences.addNewComponent(transform)
+    occ = root_comp.occurrences.addNewComponent(adsk.core.Matrix3D.create())
     occ.component.name = comp_name
     return occ
 
@@ -56,6 +84,32 @@ def check_timeline_health(design: adsk.fusion.Design) -> list:
         if item.healthState != adsk.fusion.FeatureHealthStates.HealthyFeatureHealthState:
             issues.append(f"{item.name}: {item.errorOrWarningMessage}")
     return issues
+
+
+def build_base_params() -> list:
+    mat = MATERIAL.upper()
+    if mat not in MATERIAL_FITS_MM:
+        raise ValueError(f"Desteklenmeyen FDM malzemesi: {MATERIAL} (yalnizca PLA/PETG/ABS/ASA)")
+    f_press, f_slip, f_loose, f_hinge, corner = MATERIAL_FITS_MM[mat]
+    # 0.6 / 0.8 mm nozzle duzeltmesi (material-tolerance-matrix.md Bolum 4)
+    big_nozzle_add = 0.05 if NOZZLE_MM > 0.45 else 0.0
+    wall_mult = 4 if NOZZLE_MM <= 0.45 else 3
+
+    return [
+        ("nozzle_dia", f"{NOZZLE_MM:.2f} mm", "mm", "FDM nozzle capi"),
+        ("layer_h", f"{LAYER_MM:.2f} mm", "mm", "FDM katman yuksekligi"),
+        ("wall_t", f"{wall_mult} * nozzle_dia", "mm", "Nozzle kati dikey duvar kalinligi"),
+        ("floor_t", "6 * layer_h", "mm", "Katman kati taban/tavan kalinligi"),
+        ("fit_press", f"{f_press:.2f} mm", "mm", f"{mat} tek tarafli siki gecme"),
+        ("fit_slip", f"{f_slip + big_nozzle_add:.2f} mm", "mm", f"{mat} tek tarafli kayar/kapak gecme"),
+        ("fit_loose", f"{f_loose + big_nozzle_add:.2f} mm", "mm", f"{mat} tek tarafli rahat gecme"),
+        ("fit_hinge", f"{f_hinge + big_nozzle_add:.2f} mm", "mm", f"{mat} hareketli/mentese boslugu"),
+        ("hole_comp", "0.2 mm", "mm", "Dikey delik cap telafisi (kumpas teshisiyle guncellenir)"),
+        ("elephant_chamfer", "0.45 mm", "mm", "Tabla temas kenari fil ayagi pahi"),
+        ("corner_r", f"{corner:.1f} mm", "mm", "Dis dikey kose radyusu (ABS/ASA warping icin >= 3)"),
+        ("lip_h", "2.4 mm", "mm", "Kapak oturma dudagi yuksekligi"),
+        ("lip_t", "1.2 mm", "mm", "Kapak dudagi kalinligi (min 1.0-1.2 mm / ~0.5 * wall_t)"),
+    ]
 
 
 def run(_context: str):
@@ -74,32 +128,18 @@ def run(_context: str):
     root_comp = design.rootComponent
     user_params = design.userParameters
 
-    # --- Temel FDM Yazici ve Tolerans Parametreleri (Projeye gore uyarla) ---
-    base_params = [
-        ("nozzle_dia", "0.4 mm", "mm", "FDM nozzle capi"),
-        ("layer_h", "0.2 mm", "mm", "FDM katman yuksekligi"),
-        ("wall_t", "4 * nozzle_dia", "mm", "Nozzle kati dikey duvar kalinligi"),
-        ("floor_t", "6 * layer_h", "mm", "Katman kati taban/tavan kalinligi"),
-        ("fit_slip", "0.25 mm", "mm", "Tek tarafli kayar/kapak gecme boslugu"),
-        ("fit_press", "0.08 mm", "mm", "Tek tarafli siki gecme boslugu"),
-        ("elephant_chamfer", "0.45 mm", "mm", "Tabla temas kenari fil ayagi pahi"),
-        ("corner_r", "3.0 mm", "mm", "Dis dikey kose radyusu"),
-        ("lip_h", "2.4 mm", "mm", "Kapak oturma dudagi yuksekligi"),
-    ]
+    status = {"created": [], "updated": [], "kept": []}
+    for pname, expr, unit, comment in build_base_params() + list(EXTRA_PARAMS):
+        status[upsert_param(user_params, pname, expr, unit, comment)].append(pname)
 
-    for pname, expr, unit, comment in base_params:
-        upsert_param(user_params, pname, expr, unit, comment)
-
-    # --- Standart Bilesen Iskeleti ---
-    ref_occ = ensure_component(root_comp, "Reference_BOM")
-    base_occ = ensure_component(root_comp, "Enclosure_Base")
-    lid_occ = ensure_component(root_comp, "Enclosure_Lid")
+    occs = [ensure_component(root_comp, name) for name in COMPONENTS]
 
     issues = check_timeline_health(design)
-    print(
-        f"Bootstrap OK | Components: {ref_occ.component.name}, "
-        f"{base_occ.component.name}, {lid_occ.component.name} | "
-        f"Timeline issues: {len(issues)}"
-    )
+    print(f"Bootstrap OK | Material: {MATERIAL} | Nozzle: {NOZZLE_MM} mm | Layer: {LAYER_MM} mm")
+    print(f"Params created: {status['created']}")
+    print(f"Params updated: {status['updated']}")
+    if status["kept"]:
+        print(f"Params KEPT (mevcut degerler korundu): {status['kept']}")
+    print(f"Components: {[o.component.name for o in occs]} | Timeline issues: {len(issues)}")
     for issue in issues:
         print("ISSUE:", issue)

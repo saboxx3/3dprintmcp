@@ -11,7 +11,6 @@ Kullanım:
 
 import argparse
 import math
-import os
 import pathlib
 import struct
 import sys

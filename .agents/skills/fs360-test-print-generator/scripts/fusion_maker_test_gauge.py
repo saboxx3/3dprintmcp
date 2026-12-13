@@ -5,8 +5,11 @@ Mevcut yazıcı ve filament için ~15 dakikalık kalibrasyon/doğrulama baskıs�
    - Üst sıra: +0.10, +0.15, +0.20, +0.25, +0.30 mm geçme test delikleri (Ø10.20..10.60 mm)
    - Orta sıra: 1.20 mm, 1.60 mm, 2.40 mm dikey duvar esneme test kanatçıkları
    - Alt sıra: M3 serbest geçiş (Ø3.40), M3 plastik diş (Ø2.70),
-               M3 heat-set insert kulesi (Ø8.00 dış / Ø4.00 x 6.5 mm kör delik),
+               M3 heat-set insert kulesi (Ø8.00 dış / Ø4.00 x 7.5 mm kör delik;
+               M3x5.7 std için insert_len + 1.5 = 7.2 mm kuralını karşılar),
                M3 altıgen somun tuzağı (5.75 mm anahtar ağzı, 2.6 mm cep + Ø3.40 geçiş)
+   - Her geçme deliğinin üstünde 1..5 adet Ø1.2 mm sıra noktası
+     (1 nokta = +0.10 mm ... 5 nokta = +0.30 mm) -> baskıdan sonra karışmaz
    - Tabanda 0.45 mm x 45 deg fil ayağı pahı
 2. Ayrı Parça (`Test_Plug_10mm`):
    - Ø10.00 mm test pimi + Ø15.00 mm tutma tabanı (Z=0 basıma hazır)
@@ -25,6 +28,8 @@ EXPORT_DIR = os.path.join(os.path.expanduser("~"), "Desktop", "3dprint_exports")
 PLATE_LEN_MM = 78.0
 PLATE_WID_MM = 46.0
 PLATE_THK_MM = 5.0
+INSERT_BOSS_H_MM = 7.5   # M3x5.7 insert + 1.5 mm eriyik payi >= 7.2 mm
+NUT_POCKET_MM = 2.6      # ISO 4032 M3 m=2.4 + 0.2 mm
 
 
 def mm(val: float) -> float:
@@ -149,7 +154,7 @@ def run(_context: str):
 
     extrudes.addSimple(
         boss_profs,
-        adsk.core.ValueInput.createByReal(mm(7.0)),
+        adsk.core.ValueInput.createByReal(mm(INSERT_BOSS_H_MM)),
         adsk.fusion.FeatureOperations.JoinFeatureOperation,
     )
 
@@ -174,9 +179,32 @@ def run(_context: str):
     nut_in = extrudes.createInput(
         sk_nut.profiles.item(0), adsk.fusion.FeatureOperations.CutFeatureOperation
     )
-    nut_in.setDistanceExtent(False, adsk.core.ValueInput.createByReal(mm(-2.6)))
+    nut_in.setOneSideExtent(
+        adsk.fusion.DistanceExtentDefinition.create(
+            adsk.core.ValueInput.createByReal(mm(NUT_POCKET_MM))
+        ),
+        adsk.fusion.ExtentDirections.NegativeExtentDirection,
+    )
     nut_in.participantBodies = [plate_body]
     extrudes.add(nut_in)
+
+    # 4b) Gecme deligi sira noktalari (1..5 nokta, Ø1.2 mm x 0.6 mm oyma)
+    sk_dots = comp.sketches.add(top_plane)
+    for idx, x_mm in enumerate(fit_x):
+        n_dots = idx + 1
+        for d in range(n_dots):
+            dot_x = x_mm + (d - (n_dots - 1) * 0.5) * 2.0
+            add_circle(sk_dots.sketchCurves.sketchCircles, dot_x, 43.0, 1.2)
+    dot_profs = adsk.core.ObjectCollection.create()
+    for p_idx in range(sk_dots.profiles.count):
+        dot_profs.add(sk_dots.profiles.item(p_idx))
+    dot_in = extrudes.createInput(dot_profs, adsk.fusion.FeatureOperations.CutFeatureOperation)
+    dot_in.setOneSideExtent(
+        adsk.fusion.DistanceExtentDefinition.create(adsk.core.ValueInput.createByReal(mm(0.6))),
+        adsk.fusion.ExtentDirections.NegativeExtentDirection,
+    )
+    dot_in.participantBodies = [plate_body]
+    extrudes.add(dot_in)
 
     # 5) Ayri Test Pimi Govdesi (Ø10.00 mm mil + Ø15.00 mm tutma tabani)
     sk_plug = comp.sketches.add(xy_plane)

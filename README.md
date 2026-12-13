@@ -76,7 +76,7 @@ flowchart TD
         └── fusion_remix_split_and_dowel.py
 
 tests/
-├── validate_skill_tree.py               # YAML, link, AST, zero-try/except ve gizlilik testi
+├── validate_skill_tree.py               # YAML/description, link, script referansı, AST, zero-try/except, iç içe bileşen filtresi ve gizlilik testi
 ├── sample_stl_audit.py                  # Bağımsız STL FDM analiz aracı + --demo sentetik test
 ├── test_stl_remix_ops.py                # Bağımsız STL hizalama, birim kontrolü & delik-koruyucu uzatma testi
 └── test_prompts_and_cases.md            # Ajanı tüm modlarda denemek için 8 hazır Türkçe test istemi

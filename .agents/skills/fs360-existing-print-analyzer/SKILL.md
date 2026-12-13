@@ -5,7 +5,10 @@ description: >-
   3D-printed physical parts for FDM printability and dimensional fit. Inspects
   overhangs (>45 deg), unsupported bridges, bed contact area, uncompensated
   nominal metric holes, zero-clearance contacts, and translates caliper
-  measurements or print defects into User Parameter updates.
+  measurements or print defects into User Parameter updates. Use when the user
+  asks to check/audit an existing design or STL, or reports a failed print (Turkish:
+  "modelimi kontrol et", "basılır mı", "kapak girmedi", "delik dar", "köşe kalktı",
+  "vida tutmadı").
 ---
 
 # Mevcut Baskı ve Model Analiz Skill'i (FDM)
@@ -24,8 +27,10 @@ Bu skill iki senaryoda devreye girer:
      - Katı/yüzey/mesh durumu, dış zarf (`X x Y x Z mm`), hacim ve tahmini filament gramajı,
      - `Z_min` tabla temas alanı (`mm²`) ve taban `45°` fil ayağı pahı durumu,
      - `>45°` çıkıntılar (`overhang`) ve yatay köprü (`bridge`) yüzeyleri,
+     - Eğri yüzeylerde tek nokta yerine parametrik ızgara örneklemesiyle hesaplanan `>45°` çıkıntı oranı,
      - Dikey (`Z`) ve yatay (`X/Y`) iç silindirik delikler — telafisiz ham metrik çap uyarısı (ör. `Ø3.00 mm` yerine `Ø3.40 mm` gerekir) ve `> Ø6 mm` yatay deliklerde damla (teardrop) profili uyarısı,
      - Çoklu gövdelerde hem hacimsel çakışma hem de `0.00 mm` sıfır-boşluklu temas yüzeyi uyarısı.
+   - `Reference_BOM` (alt bileşenleri dahil) referans olarak, `Original_Reference` / export / test bileşenleri ise hiç analiz edilmez.
 2. **Çok Açılı Görsel Denetim:**
    - `fusion_mcp_read` (`{"queryType": "screenshot", "direction": "iso-top-right"}`, `front`, `bottom`) ile alt çıkıntıları ve tabla temasını gözle teyit et.
 3. **3 Seviyeli Analiz Raporu Sun:**
@@ -49,4 +54,5 @@ Kullanıcı *"baskıyı aldım ama kapak girmedi / delik dar / köşe kalktı / 
    - Sorunun **yazıcı/slicer kalibrasyonu** mu (ör. aşırı akış / flow, yüksek ilk katman ezilmesi, yatak yapışması) yoksa **CAD tasarım/tolerans hatası** mı olduğunu net ayır.
 3. **Parametrik CAD Düzeltmesi ve 15 Dakikalık Doğrulama:**
    - Açık Fusion 360 modelindeki ilgili `User Parameters` (`fit_slip`, `hole_comp`, `elephant_chamfer`, `wall_t` vb.) güncellenir ve `fs360-qa-orient-export` ile kesit tekrar doğrulanır.
+   - Parametre güncellemesi için tüm modeli yeniden kurma; tek satırlık script yeterlidir: `design.userParameters.itemByName("fit_slip").expression = "0.30 mm"`. Bootstrap scripti varsayılan olarak mevcut değerleri ezmez (`OVERWRITE_EXISTING = False`).
    - Kullanıcının tüm modeli tekrar basıp saatler kaybetmemesi için `fs360-test-print-generator` skill'i ile **sadece düzeltilen bölgeden 10–15 dakikalık kesit test kuponu** üretilmesi önerilir.

@@ -4,7 +4,8 @@ description: >-
   Builds parametric, multi-component 3D printable CAD assemblies in Autodesk
   Fusion 360 via the autodesk-fusion MCP server. Enforces Fusion's internal
   centimeter unit conversion, no-try-except script debugging, User Parameters,
-  Reference_BOM ghost bodies, and incremental timeline-verified execution.
+  Reference_BOM ghost bodies, and incremental timeline-verified execution. Use in
+  orchestrator Phase 4 after the user approved the dimension/design plan.
 ---
 
 # Fusion 360 MCP Parametrik CAD Oluşturucu
@@ -39,7 +40,11 @@ Modelleme scripti göndermeden **önce** sırasıyla çağır:
 
 ### 3. Artımlı (Incremental) ve Atomik Script Stratejisi
 Tek seferde dev bir script göndermek yerine tasarımı **4 temiz adımda** yürüt:
-- **Adım 4.1 — Bootstrap & `User Parameters`:** [fusion_parametric_bootstrap.py](./scripts/fusion_parametric_bootstrap.py) şablonunu temel alarak tasarımın `ParametricDesignType` olduğunu doğrula, `User Parameters` tablosunu kur, ana bileşenleri (`Reference_BOM`, `Enclosure_Base`, `Enclosure_Lid` vb.) oluştur.
+- **Adım 4.1 — Bootstrap & `User Parameters`:** [fusion_parametric_bootstrap.py](./scripts/fusion_parametric_bootstrap.py) şablonunu temel alarak tasarımın `ParametricDesignType` olduğunu doğrula, `User Parameters` tablosunu kur, ana bileşenleri oluştur. Yalnızca baştaki ayar bloğunu değiştir:
+  - `MATERIAL` / `NOZZLE_MM` / `LAYER_MM`: `fit_press`, `fit_slip`, `fit_loose`, `fit_hinge`, `wall_t`, `corner_r` otomatik olarak malzeme matrisinden seçilir (`0.6/0.8 mm` nozzle düzeltmesi dahil).
+  - `COMPONENTS`: Projeye göre (ör. braket için `["Reference_BOM", "Bracket_Main"]`).
+  - `EXTRA_PARAMS`: Faz 1'de doğrulanan BOM ölçüleri (kaynak yorumda).
+  - `OVERWRITE_EXISTING = False` (varsayılan): Script tekrar çalıştırılınca teşhis sonrası ayarlanmış değerler korunur.
 - **Adım 4.2 — `Reference_BOM` (Hayalet Referans Parçalar) + Ana Kabuk:**
   - Önce BOM'daki kart/motor/rulman/pil gibi gerçek parçaların basitleştirilmiş 3D zarf + konnektör + delik modellerini `Reference_BOM` bileşenine çiz (opaklığı `%35` yap veya farklı renk ver ki çakışma/hiza gözle görülsün; `Reference_BOM` dışa aktarımda baskı parçalarına karıştırılmaz).
   - Ardından `Enclosure_Base` ve varsa `Enclosure_Lid` ana gövde kabuklarını oluştur.

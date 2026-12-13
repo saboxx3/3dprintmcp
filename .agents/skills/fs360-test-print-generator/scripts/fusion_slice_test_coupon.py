@@ -30,6 +30,14 @@ COUPONS = [
         "box_max_mm": (30.0, 30.0, 20.0),
         "down_normal": (0.0, 0.0, -1.0),
     },
+    # LID_CORNER_FIT icin ayni kose kutusunu kapak icin de ekleyin (kapak ters basilir):
+    # {
+    #     "name": "Corner_Fit_Lid",
+    #     "component": "Enclosure_Lid",
+    #     "box_min_mm": (-5.0, -5.0, 12.0),
+    #     "box_max_mm": (30.0, 30.0, 40.0),
+    #     "down_normal": (0.0, 0.0, 1.0),
+    # },
 ]
 
 
@@ -81,20 +89,58 @@ def get_or_replace_coupon_component(
     return occ
 
 
+EXCLUDED_PREFIXES = (
+    "Reference_BOM",
+    "Original_Reference",
+    "Print_Plate_Export",
+    "Test_Coupons_Export",
+    "Remix_Output_Export",
+    "Maker_FDM_Fit_Gauge",
+)
+
+
+def path_has_prefix(occ: adsk.fusion.Occurrence, prefixes: tuple) -> bool:
+    """Occurrence yolundaki herhangi bir segment oneke uyuyorsa True (ic ice bilesenler dahil)."""
+    for seg in occ.fullPathName.split("+"):
+        if seg.startswith(prefixes):
+            return True
+    return False
+
+
 def find_component_bodies(root_comp: adsk.fusion.Component, comp_filter: str):
     """Hedef bilesen adina gore yazdirilabilir kati govdeleri toplar."""
     found = []
     for occ in root_comp.allOccurrences:
-        cname = occ.component.name
-        if cname.startswith(("Reference_BOM", "Print_Plate_Export", "Test_Coupons_Export")):
+        if path_has_prefix(occ, EXCLUDED_PREFIXES):
             continue
+        cname = occ.component.name
         if comp_filter != "*" and cname != comp_filter:
             continue
         for j in range(occ.bRepBodies.count):
             b = occ.bRepBodies.item(j)
-            if b.isSolid:
+            if b.isSolid and b.isVisible:
                 found.append((cname, b))
     return found
+
+
+def validate_coupons() -> None:
+    """Kupon tanimlarini modele dokunmadan once dogrular (hizli hata)."""
+    seen = set()
+    for spec in COUPONS:
+        for key in ("name", "component", "box_min_mm", "box_max_mm"):
+            if key not in spec:
+                raise ValueError(f"Kupon tanimında '{key}' eksik: {spec}")
+        if spec["name"] in seen:
+            raise ValueError(f"Kupon adi tekrarli: {spec['name']}")
+        seen.add(spec["name"])
+        lo, hi = spec["box_min_mm"], spec["box_max_mm"]
+        if any(h - l <= 0.0 for l, h in zip(lo, hi)):
+            raise ValueError(f"{spec['name']}: box_max_mm her eksende box_min_mm'den buyuk olmali.")
+        if max(h - l for l, h in zip(lo, hi)) > 80.0:
+            print(
+                f"[UYARI] {spec['name']} kesim kutusu 80 mm'den buyuk; "
+                "10-15 dk hedefini asabilir. Kutuyu daraltin."
+            )
 
 
 def run(_context: str):
@@ -103,6 +149,7 @@ def run(_context: str):
     if design is None:
         raise RuntimeError("Aktif Fusion 360 Design bulunamadi.")
 
+    validate_coupons()
     os.makedirs(EXPORT_DIR, exist_ok=True)
     root_comp = design.rootComponent
     temp_brep = adsk.fusion.TemporaryBRepManager.get()
@@ -130,7 +177,7 @@ def run(_context: str):
             ok = temp_brep.booleanOperation(
                 cloned, cutter, adsk.fusion.BooleanTypes.IntersectionBooleanType
             )
-            if not ok or cloned.volume < 1e-5:
+            if not ok or cloned.faces.count == 0 or cloned.volume < 1e-5:
                 print(f"[BOS KESIT] {spec['name']} ({cname}) kutu ile kesismedi.")
                 continue
 
@@ -180,5 +227,7 @@ def run(_context: str):
             export_mgr.execute(mf_opts)
             print(f"TEST COUPON 3MF: {mf_path}")
 
+    if not exported_bodies:
+        print("[UYARI] Hic kupon uretilmedi; component adlarini ve kutu koordinatlarini kontrol edin.")
     coupon_occ.isLightBulbOn = False
     print("Test_Coupons_Export hidden to preserve master assembly view.")
