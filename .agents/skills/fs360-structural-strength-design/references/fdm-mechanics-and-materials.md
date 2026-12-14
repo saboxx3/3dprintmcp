@@ -15,6 +15,12 @@ Bu değerler, filament üreticilerinin ideal laboratuvar verileri yerine **tipik
 | **`ASA`** | `36` | `21 – 26` | `2.1` | **İyi (UV Dirençli)** | Yüksek | `~98°C` |
 | **`PETG-CF`** | `50` | **`15 – 20`** | `4.2` | İyi | Orta (Z düşük) | `~75°C` |
 
+> **Hesapta kullanılan değer:** `structural_calc.py` muhafazakâr kalmak için $\sigma_Z$ aralığının **alt sınırını** kullanır. Bu tablo ile scriptteki `FDM_MATERIALS` `tests/validate_skill_tree.py` tarafından eşitlik açısından denetlenir.
+>
+> **Sıcaklık düşürmesi (yaklaşık):** Dayanım ve rijitlik `23°C`'de `%100`'den `HDT − 10°C`'de `%50`'ye doğrusal düşürülür; `HDT − 10°C` ve üstünde parça taşıyıcı kabul edilmez (`TEMP_CRITICAL`).
+>
+> **Sehim sınırı:** Aksi belirtilmedikçe `δ ≤ açıklık / 100`. Görsel/hassas hizalama gereken parçalarda (kamera, sensör) daha sıkı sınır ver.
+
 ---
 
 ## 2. Yük Rejimine Göre Zorunlu Emniyet Katsayısı (`SF`)

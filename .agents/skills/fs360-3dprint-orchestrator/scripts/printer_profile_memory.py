@@ -8,12 +8,13 @@ Açık/Kapalı Kasa, Modern Kalibreli / Klasik Sınıf, Nozzle Çapı) otomatik 
     python -B printer_profile_memory.py get
     python -B printer_profile_memory.py set --model "Bambu Lab P1S" --nozzle 0.4
     python -B printer_profile_memory.py check --material ABS --size 240 100 50
+    python -B printer_profile_memory.py export-bootstrap --material PETG   # bootstrap ayar blogu
     python -B printer_profile_memory.py reset
 
 2) Fusion 360 MCP (`fusion_mcp_execute`) Kullanımı:
-    `def run(_context: str):` çağrıldığında kayıtlı profili okuyup
-    `nozzle_dia`, `fit_slip`, `fit_press`, `elephant_chamfer`, `bed_x`, `bed_y`, `bed_z`
-    User Parameters değerlerini aktif tasarıma yazar.
+    `def run(_context: str):` yalnızca `bed_x`, `bed_y`, `bed_z` yazar. Tolerans ve nozzle
+    parametrelerinin tek yazarı `fusion_parametric_bootstrap.py`'dir; ona profil
+    `export-bootstrap` çıktısıyla aktarılır.
 
 Not: `validate_skill_tree.py` gereği try/except içermez.
 """
@@ -69,20 +70,37 @@ TIER_DEFAULTS = {
 
 
 # fusion_parametric_bootstrap.py MATERIAL_FITS_MM ile ayni taban (0.4 mm nozzle, tek taraf)
-MATERIAL_BASE_FIT_SLIP_MM = {"PLA": 0.20, "PETG": 0.25, "ABS": 0.28, "ASA": 0.28}
+MATERIAL_BASE_FIT_SLIP_MM = {
+    "PLA": 0.20, "TOUGH_PLA": 0.20, "PETG": 0.25, "PETG-CF": 0.25,
+    "ABS": 0.28, "ASA": 0.28, "TPU": 0.30,
+}
+MATERIAL_ALIASES = {
+    "PLA+": "TOUGH_PLA", "PLA_PLUS": "TOUGH_PLA", "TOUGHPLA": "TOUGH_PLA",
+    "PETG_CF": "PETG-CF", "PETGCF": "PETG-CF", "TPU_95A": "TPU", "TPU95A": "TPU",
+}
 # Yazici sinifinin malzeme tabanina ekledigi pay
 TIER_FIT_SLIP_OFFSET_MM = {"modern_calibrated": 0.00, "standard_classic": 0.05}
+# Bootstrap ile ayni esik: 0.4 mm'den buyuk nozzle (0.5/0.6/0.8) +0.05 mm
+BIG_NOZZLE_THRESHOLD_MM = 0.45
+
+
+def normalize_material(name: str) -> str:
+    key = name.strip().upper().replace(" ", "_")
+    return MATERIAL_ALIASES.get(key, key)
+
+
+def nozzle_extra_mm(nozzle_mm: float) -> float:
+    return 0.05 if float(nozzle_mm) > BIG_NOZZLE_THRESHOLD_MM else 0.0
 
 
 def recommended_fit_slip(profile: dict, material: str) -> float:
     """Tek kural: kalibre edilmis deger > malzeme tabani + sinif farki + nozzle farki > sinif varsayilani."""
     if profile.get("fit_slip_calibrated"):
         return float(profile["fit_slip_mm"])
-    base = MATERIAL_BASE_FIT_SLIP_MM.get(material.strip().upper())
+    base = MATERIAL_BASE_FIT_SLIP_MM.get(normalize_material(material))
     if base is None:
         return float(profile["fit_slip_mm"])
-    nozzle_extra = 0.05 if profile.get("nozzle_dia_mm", 0.4) >= 0.6 else 0.0
-    return round(base + TIER_FIT_SLIP_OFFSET_MM[profile["tier"]] + nozzle_extra, 3)
+    return round(base + TIER_FIT_SLIP_OFFSET_MM[profile["tier"]] + nozzle_extra_mm(profile.get("nozzle_dia_mm", 0.4)), 3)
 
 
 def infer_general_specs(model_name: str):
@@ -134,8 +152,7 @@ def save_profile(
     final_tier = tier if tier is not None else inferred["tier"]
 
     base = TIER_DEFAULTS[final_tier]
-    nozzle_extra = 0.05 if nozzle_mm >= 0.6 else 0.0
-    final_slip = fit_slip_mm if fit_slip_mm is not None else round(base["fit_slip_mm"] + nozzle_extra, 3)
+    final_slip = fit_slip_mm if fit_slip_mm is not None else round(base["fit_slip_mm"] + nozzle_extra_mm(nozzle_mm), 3)
     final_press = fit_press_mm if fit_press_mm is not None else base["fit_press_mm"]
 
     payload = {
@@ -180,12 +197,24 @@ def check_part_against_profile(profile: dict, material: str, size_xyz: list) -> 
             "fs360-model-remixer ile SPLIT_WITH_DOWELS (pimli bolme) uygulayin."
         )
 
-    mat_upper = material.strip().upper()
-    if profile["enclosure"] == "open" and any(m in mat_upper for m in ("ABS", "ASA")):
+    mat_upper = normalize_material(material)
+    if mat_upper not in MATERIAL_BASE_FIT_SLIP_MM:
+        warnings.append(
+            f"'{material}' tolerans tablosunda yok ({sorted(MATERIAL_BASE_FIT_SLIP_MM)}); "
+            "sinif varsayilani kullanildi -> Maker_FDM_Fit_Gauge ile kalibre edin."
+        )
+    if profile["enclosure"] == "open" and mat_upper in ("ABS", "ASA"):
         warnings.append(
             f"'{profile['model']}' acik kasali cihazdir ve {mat_upper} secilmistir: "
             "yuksek warping/catlama riski! Dis koselere min R3-4 mm radyus + 8 mm brim ekleyin "
             "veya PETG tercih edin."
+        )
+    if mat_upper == "PETG-CF":
+        warnings.append("PETG-CF asindirici: sertlestirilmis celik nozzle (>=0.4, tercihen 0.6 mm) sart.")
+    if mat_upper == "TPU":
+        warnings.append(
+            "TPU esnek: yavas baski (~20-40 mm/s), dogrudan surus ekstruder tercih; "
+            "Bowden'da besleme sorunu riski. Gecmeleri test mastariyla dogrulayin."
         )
 
     return {
@@ -198,13 +227,31 @@ def check_part_against_profile(profile: dict, material: str, size_xyz: list) -> 
             "fit_slip_mm": recommended_fit_slip(profile, material),
             "fit_slip_source": (
                 "calibrated" if profile.get("fit_slip_calibrated")
-                else ("material+tier" if material.strip().upper() in MATERIAL_BASE_FIT_SLIP_MM else "tier_default")
+                else ("material+tier" if mat_upper in MATERIAL_BASE_FIT_SLIP_MM else "tier_default")
             ),
             "fit_press_mm": profile["fit_press_mm"],
             "elephant_chamfer_mm": profile["elephant_chamfer_mm"],
         },
         "warnings": warnings,
     }
+
+
+def export_bootstrap_block(profile: dict, material: str) -> str:
+    """Bootstrap / QA / export scriptlerinin ayar bloguna aynen yapistirilacak Python satirlarini uretir."""
+    if not profile.get("exists"):
+        raise RuntimeError("Kayitli yazici profili yok; once `set --model ...` ile kaydedin.")
+    mat = normalize_material(material)
+    keys = ("model", "bed_xyz_mm", "enclosure", "tier", "nozzle_dia_mm", "fit_slip_mm", "fit_slip_calibrated")
+    prof = {k: profile[k] for k in keys if k in profile}
+    bed = tuple(float(v) for v in profile["bed_xyz_mm"])
+    lines = [
+        "# --- printer_profile_memory.py export-bootstrap ciktisi (elle degistirme) ---",
+        f"MATERIAL = {mat!r}",
+        f"PRINTER_PROFILE = {prof!r}",
+        f"BED_SIZE_MM = {bed!r}  # QA, orient/export ve remix split scriptleri",
+        f"# Onerilen fit_slip ({mat}): {recommended_fit_slip(profile, mat)} mm",
+    ]
+    return "\n".join(lines)
 
 
 OVERWRITE_EXISTING = False  # True: mevcut Fusion parametrelerini profil degerleriyle ez
@@ -241,18 +288,14 @@ def run(_context: str):
             "Once kullanicidan 1 defalik yazici modeli alip CLI ile kaydedin."
         )
 
+    # Tolerans/nozzle parametrelerinin TEK yazari fusion_parametric_bootstrap.py'dir
+    # (PRINTER_PROFILE ile). Burada yalnizca bootstrap'siz belgeler icin tabla sinirlari yazilir.
     up = design.userParameters
     bx, by, bz = profile["bed_xyz_mm"]
-    upsert_param(up, "nozzle_dia", profile["nozzle_dia_mm"], f"Yazici ({profile['model']}) nozzle capi")
-    # Gecme toleranslari malzemeye baglidir (bootstrap belirler); burada yalnizca
-    # kullanicinin yazicisinda olculmus (kalibre) deger varsa yazilir.
-    if profile.get("fit_slip_calibrated"):
-        upsert_param(up, "fit_slip", profile["fit_slip_mm"], f"Kalibre ({profile['model']}) kayar gecme")
-    upsert_param(up, "elephant_chamfer", profile["elephant_chamfer_mm"], "Taban fil ayagi pahi")
     upsert_param(up, "bed_x", bx, "Yazici tabla X siniri")
     upsert_param(up, "bed_y", by, "Yazici tabla Y siniri")
     upsert_param(up, "bed_z", bz, "Yazici tabla Z siniri")
-    print(f"Loaded printer profile '{profile['model']}' into Fusion User Parameters.")
+    print(f"Loaded bed limits of '{profile['model']}' into Fusion User Parameters (toleranslar: bootstrap).")
 
 
 def main() -> int:
@@ -276,6 +319,10 @@ def main() -> int:
     p_chk.add_argument("--material", required=True)
     p_chk.add_argument("--size", nargs=3, type=float, required=True, metavar=("X", "Y", "Z"))
     p_chk.add_argument("--profile-path", default=str(DEFAULT_PROFILE_PATH))
+
+    p_exp = sub.add_parser("export-bootstrap")
+    p_exp.add_argument("--material", required=True)
+    p_exp.add_argument("--profile-path", default=str(DEFAULT_PROFILE_PATH))
 
     p_rst = sub.add_parser("reset")
     p_rst.add_argument("--profile-path", default=str(DEFAULT_PROFILE_PATH))
@@ -304,6 +351,13 @@ def main() -> int:
         res = check_part_against_profile(prof, args.material, args.size)
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if res.get("ok") else 1
+    if args.cmd == "export-bootstrap":
+        prof = load_profile(p_path)
+        if not prof.get("exists"):
+            print(json.dumps({"ok": False, "error": "Kayitli yazici profili yok; once set --model ile kaydedin."}))
+            return 1
+        print(export_bootstrap_block(prof, args.material))
+        return 0
     if args.cmd == "reset":
         existed = p_path.is_file()
         if existed:

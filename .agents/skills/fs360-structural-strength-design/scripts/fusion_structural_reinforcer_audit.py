@@ -1,17 +1,34 @@
 """Fusion 360 MCP Salt-Okunur FDM Mukavemet & Dayanıklı Tasarım Denetimi.
 
 `fusion_mcp_execute` (featureType: "script", readOnly: true) ile çalıştırılır.
-Hata yutan try/except içermez; mevcut tasarımı değiştirmez.
-Kontroller:
-1. Radyüssüz keskin iç köşeler (çentik gerilmesi K_t riski)
-2. Vida/mil deliklerinin dış sınıra olan kenar yırtılma mesafesi (e < 2.0 * d_hole)
-3. Z-ekseni narinlik oranı (H / min(X, Y) > 2.5 -> katman ayrılması riski)
-4. İçi boş dikdörtgen kabuk eşdeğer atalet momenti (I_shell) özeti
+Hata yutan try/except içermez; tasarımı değiştirmez (yalnızca geçici BRep kopyaları kullanır).
+
+Kontroller (BASKI YÖNÜNE göre — montaj duruşuna göre değil):
+1. Z narinlik: baskı yönündeki yükseklik / taban kısa kenarı > 2.5 -> katman ayrılması riski
+2. Delik et kalınlığı (ligament): deliğin çevresinde gerçek malzeme `pointContainment` ile
+   yoklanır; merkezden en yakın dış yüzeye/komşu deliğe mesafe e < 2.0 * d ise yırtılma riski
+3. Radyüssüz keskin iç köşeler (çentik gerilmesi K_t) — konumlarıyla
+Son satır: `STRUCT VERDICT: PASS | WARN | FAIL`
 """
+
+import math
 
 import adsk.core
 import adsk.fusion
 
+
+# --- Projeye Gore Uyarlanacak Ayarlar ---
+# fusion_orient_and_export.py ile AYNI sozluk: {bilesen_adi: tablaya bakacak yuzey normali}
+PART_DOWN_NORMALS = {
+    "Enclosure_Base": (0.0, 0.0, -1.0),
+    "Enclosure_Lid": (0.0, 0.0, 1.0),
+}
+EDGE_FACTOR = 2.0          # e >= 2.0 * d (yuksek yukte 2.5)
+SLENDERNESS_LIMIT = 2.5
+PROBE_DIRECTIONS = 16
+PROBE_STEP_MM = 0.4
+MAX_HOLES_PER_BODY = 60
+MAX_CORNER_REPORT = 8
 
 EXCLUDED_PREFIXES = (
     "Reference_BOM",
@@ -32,25 +49,59 @@ def path_has_prefix(occ: adsk.fusion.Occurrence, prefixes: tuple) -> bool:
 
 
 def collect_printable_bodies(root_comp: adsk.fusion.Component):
-    """Analiz edilecek basılabilir katı gövdeleri toplar."""
+    """(bilesen_adi, gorunen_ad, govde) listesi; referans/export bilesenleri haric."""
     bodies = []
     for i in range(root_comp.bRepBodies.count):
         b = root_comp.bRepBodies.item(i)
-        if b.isSolid:
-            bodies.append((root_comp.name, b))
+        if b.isSolid and b.isVisible:
+            bodies.append((root_comp.name, root_comp.name, b))
     for occ in root_comp.allOccurrences:
         if path_has_prefix(occ, EXCLUDED_PREFIXES):
             continue
         for j in range(occ.bRepBodies.count):
             b = occ.bRepBodies.item(j)
             if b.isSolid and b.isVisible:
-                bodies.append((occ.name, b))
+                bodies.append((occ.component.name, occ.name, b))
     return bodies
 
 
+def find_fallback_axis(from_vec: adsk.core.Vector3D) -> adsk.core.Vector3D:
+    candidate = adsk.core.Vector3D.create(1.0, 0.0, 0.0)
+    if abs(from_vec.dotProduct(candidate)) > 0.99:
+        candidate = adsk.core.Vector3D.create(0.0, 1.0, 0.0)
+    axis = from_vec.crossProduct(candidate)
+    axis.normalize()
+    return axis
+
+
+def print_rotation(comp_name: str) -> adsk.core.Matrix3D:
+    """fusion_orient_and_export.py ile ayni: tabla yuzeyi normalini -Z'ye ceviren matris."""
+    nx, ny, nz = PART_DOWN_NORMALS.get(comp_name, (0.0, 0.0, -1.0))
+    from_vec = adsk.core.Vector3D.create(nx, ny, nz)
+    from_vec.normalize()
+    down = adsk.core.Vector3D.create(0.0, 0.0, -1.0)
+    mat = adsk.core.Matrix3D.create()
+    if abs(from_vec.dotProduct(down) - 1.0) > 1e-6:
+        mat.setToRotateTo(from_vec, down, find_fallback_axis(from_vec))
+    return mat
+
+
+def print_extents_mm(body: adsk.fusion.BRepBody, rot: adsk.core.Matrix3D):
+    """Baski yonune dondurulmus gecici kopyanin (X, Y, Z) boyutlari (mm)."""
+    temp_brep = adsk.fusion.TemporaryBRepManager.get()
+    clone = temp_brep.copy(body)
+    temp_brep.transform(clone, rot)
+    bb = clone.boundingBox
+    return (
+        (bb.maxPoint.x - bb.minPoint.x) * 10.0,
+        (bb.maxPoint.y - bb.minPoint.y) * 10.0,
+        (bb.maxPoint.z - bb.minPoint.z) * 10.0,
+    )
+
+
 def detect_sharp_concave_edges(body: adsk.fusion.BRepBody) -> list:
-    """Radyüssüz keskin iç bükey (concave) doğrusal köşeleri tespit eder."""
-    sharp_corners = []
+    """Radyussuz keskin ic bukey dogrusal koseler: [(uzunluk_mm, (x, y, z) mm), ...]."""
+    sharp = []
     for i in range(body.edges.count):
         edge = body.edges.item(i)
         if edge.faces.count != 2 or edge.geometry is None:
@@ -60,50 +111,36 @@ def detect_sharp_concave_edges(body: adsk.fusion.BRepBody) -> list:
         len_mm = edge.length * 10.0
         if len_mm < 3.0:
             continue
-
-        f1 = edge.faces.item(0)
-        f2 = edge.faces.item(1)
-        g1 = f1.geometry
-        g2 = f2.geometry
+        f1, f2 = edge.faces.item(0), edge.faces.item(1)
         if (
-            g1.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType
-            or g2.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType
+            f1.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType
+            or f2.geometry.surfaceType != adsk.core.SurfaceTypes.PlaneSurfaceType
         ):
             continue
-
         ok1, n1 = f1.evaluator.getNormalAtPoint(f1.pointOnFace)
         ok2, n2 = f2.evaluator.getNormalAtPoint(f2.pointOnFace)
         if not (ok1 and ok2):
             continue
         n1.normalize()
         n2.normalize()
-
-        # Yaklasik dik veya dar acili birlesim (|dot| < 0.35 -> ~70-110 deg)
-        if abs(n1.dotProduct(n2)) > 0.35:
+        if abs(n1.dotProduct(n2)) > 0.35:  # yalnizca ~70-110 derece birlesimler
             continue
-
         bb = edge.boundingBox
         mid = adsk.core.Point3D.create(
             0.5 * (bb.minPoint.x + bb.maxPoint.x),
             0.5 * (bb.minPoint.y + bb.maxPoint.y),
             0.5 * (bb.minPoint.z + bb.maxPoint.z),
         )
-        v12 = mid.vectorTo(f2.pointOnFace)
         # Ic bukey kosede diger yuzeyin ic noktasi n1 yonunun pozitif tarafinda kalir
-        if n1.dotProduct(v12) > 1e-4:
-            sharp_corners.append((len_mm, mid.z * 10.0))
-    return sharp_corners
+        if n1.dotProduct(mid.vectorTo(f2.pointOnFace)) > 1e-4:
+            sharp.append((len_mm, (mid.x * 10.0, mid.y * 10.0, mid.z * 10.0)))
+    sharp.sort(key=lambda s: -s[0])
+    return sharp
 
 
-def detect_weak_hole_margins(body: adsk.fusion.BRepBody) -> list:
-    """Silindirik iç deliklerin gövde sınırlarına göre kenar mesafesini denetler."""
-    bb = body.boundingBox
-    min_x, max_x = bb.minPoint.x * 10.0, bb.maxPoint.x * 10.0
-    min_y, max_y = bb.minPoint.y * 10.0, bb.maxPoint.y * 10.0
-    min_z, max_z = bb.minPoint.z * 10.0, bb.maxPoint.z * 10.0
-
-    weak = []
-    seen = set()
+def internal_holes(body: adsk.fusion.BRepBody) -> list:
+    """Ic silindirik delikler: [(merkez Point3D cm, eksen Vector3D, yaricap cm), ...] (tekillestirilmis)."""
+    holes, seen = [], set()
     for i in range(body.faces.count):
         face = body.faces.item(i)
         if face.geometry.surfaceType != adsk.core.SurfaceTypes.CylinderSurfaceType:
@@ -111,45 +148,72 @@ def detect_weak_hole_margins(body: adsk.fusion.BRepBody) -> list:
         cyl = adsk.core.Cylinder.cast(face.geometry)
         if cyl is None:
             continue
-
         pt = face.pointOnFace
         ok, normal = face.evaluator.getNormalAtPoint(pt)
         if not ok:
             continue
+        axis = cyl.axis.copy()
+        axis.normalize()
         v = cyl.origin.vectorTo(pt)
-        proj = cyl.axis.copy()
-        proj.scaleBy(v.dotProduct(cyl.axis))
+        proj = axis.copy()
+        proj.scaleBy(v.dotProduct(axis))
         r_vec = v.copy()
         r_vec.subtract(proj)
-        if r_vec.dotProduct(normal) >= 0.0:
+        if r_vec.dotProduct(normal) >= 0.0:  # normal merkeze bakmiyorsa dis silindir (boss), delik degil
             continue
-
-        d_mm = cyl.radius * 2.0 * 10.0
+        d_mm = cyl.radius * 20.0
         if d_mm < 1.8 or d_mm > 25.0:
             continue
-
-        ox = cyl.origin.x * 10.0
-        oy = cyl.origin.y * 10.0
-        oz = cyl.origin.z * 10.0
-        key = (round(ox, 1), round(oy, 1), round(d_mm, 1))
+        # Delik derinliginin ortasi: yuz kutusunun merkezini eksen cizgisine izdusur
+        fb = face.boundingBox
+        fc = adsk.core.Point3D.create(
+            0.5 * (fb.minPoint.x + fb.maxPoint.x),
+            0.5 * (fb.minPoint.y + fb.maxPoint.y),
+            0.5 * (fb.minPoint.z + fb.maxPoint.z),
+        )
+        t = cyl.origin.vectorTo(fc).dotProduct(axis)
+        center = adsk.core.Point3D.create(
+            cyl.origin.x + axis.x * t, cyl.origin.y + axis.y * t, cyl.origin.z + axis.z * t
+        )
+        key = (round(center.x * 10.0, 1), round(center.y * 10.0, 1), round(center.z * 10.0, 1), round(d_mm, 1))
         if key in seen:
             continue
         seen.add(key)
+        holes.append((center, axis, cyl.radius))
+    return holes[:MAX_HOLES_PER_BODY]
 
-        if abs(cyl.axis.z) > 0.90:
-            edge_dist = min(ox - min_x, max_x - ox, oy - min_y, max_y - oy)
-            axis_lbl = "DIKEY(Z)"
-        elif abs(cyl.axis.x) > 0.90:
-            edge_dist = min(oy - min_y, max_y - oy, oz - min_z, max_z - oz)
-            axis_lbl = "YATAY(X)"
-        else:
-            edge_dist = min(ox - min_x, max_x - ox, oz - min_z, max_z - oz)
-            axis_lbl = "YATAY(Y)"
 
-        # e < 2.0 * d ise yirtilma riski (center-to-edge = edge_dist)
-        if edge_dist < 2.0 * d_mm:
-            weak.append((axis_lbl, d_mm, edge_dist, 2.0 * d_mm))
-    return weak
+def min_edge_distance_mm(body: adsk.fusion.BRepBody, center, axis, radius_cm: float, limit_mm: float) -> float:
+    """Delik merkezinden en yakin malzeme disi noktaya (dis yuzey/komsu delik) radyal mesafe (mm).
+
+    Delik ekseni dik duzleminde PROBE_DIRECTIONS yonde, delik duvarindan disari
+    PROBE_STEP_MM adimlarla `pointContainment` yoklanir. limit_mm'e kadar hep
+    malzeme varsa limit_mm doner (yeterli).
+    """
+    helper = adsk.core.Vector3D.create(1.0, 0.0, 0.0)
+    if abs(axis.dotProduct(helper)) > 0.9:
+        helper = adsk.core.Vector3D.create(0.0, 1.0, 0.0)
+    u = axis.crossProduct(helper)
+    u.normalize()
+    w = axis.crossProduct(u)
+    w.normalize()
+    outside = adsk.fusion.PointContainment.PointOutsidePointContainment
+    r_mm = radius_cm * 10.0
+    best = limit_mm
+    for k in range(PROBE_DIRECTIONS):
+        ang = 2.0 * math.pi * k / PROBE_DIRECTIONS
+        dx = u.x * math.cos(ang) + w.x * math.sin(ang)
+        dy = u.y * math.cos(ang) + w.y * math.sin(ang)
+        dz = u.z * math.cos(ang) + w.z * math.sin(ang)
+        s_mm = r_mm + PROBE_STEP_MM
+        while s_mm < best:
+            s_cm = s_mm / 10.0
+            p = adsk.core.Point3D.create(center.x + dx * s_cm, center.y + dy * s_cm, center.z + dz * s_cm)
+            if body.pointContainment(p) == outside:
+                best = s_mm
+                break
+            s_mm += PROBE_STEP_MM
+    return best
 
 
 def run(_context: str):
@@ -158,48 +222,62 @@ def run(_context: str):
     if design is None:
         raise RuntimeError("Aktif Fusion 360 Design bulunamadi.")
 
-    root_comp = design.rootComponent
-    bodies = collect_printable_bodies(root_comp)
-    wall_p = design.userParameters.itemByName("wall_t")
-    wall_mm = wall_p.value * 10.0 if wall_p is not None else 1.6
+    bodies = collect_printable_bodies(design.rootComponent)
+    print(f"=== MUKAVEMET & DAYANIKLI TASARIM DENETIMI ({len(bodies)} govde, baski yonune gore) ===")
+    n_fail, n_warn = 0, 0
+    for comp_name, owner, body in bodies:
+        if comp_name not in PART_DOWN_NORMALS:
+            print(f"\n[BILGI] '{comp_name}' PART_DOWN_NORMALS'ta yok -> varsayilan (0,0,-1) kabul edildi.")
+        rot = print_rotation(comp_name)
+        px, py, pz = print_extents_mm(body, rot)
+        print(f"\n--- {owner}:{body.name} | baski yonunde {px:.1f} x {py:.1f} x {pz:.1f} mm ---")
 
-    print(f"=== MUKAVEMET & DAYANIKLI TASARIM DENETIMI ({len(bodies)} govde, wall_t={wall_mm:.2f} mm) ===")
-    for owner, body in bodies:
-        bb = body.boundingBox
-        dx = (bb.maxPoint.x - bb.minPoint.x) * 10.0
-        dy = (bb.maxPoint.y - bb.minPoint.y) * 10.0
-        dz = (bb.maxPoint.z - bb.minPoint.z) * 10.0
-        min_xy = max(0.1, min(dx, dy))
-        slenderness = dz / min_xy
-
-        # Yaklasik ici bos kabuk atalet momenti (dy genislik, dz yukseklik)
-        if dy > 2.0 * wall_mm and dz > 2.0 * wall_mm:
-            i_shell = (dy * (dz ** 3) - (dy - 2.0 * wall_mm) * ((dz - 2.0 * wall_mm) ** 3)) / 12.0
-        else:
-            i_shell = (dy * (dz ** 3)) / 12.0
-
-        print(f"\n--- {owner}:{body.name} ({dx:.1f} x {dy:.1f} x {dz:.1f} mm) | I_shell~={i_shell:.0f} mm^4 ---")
-
-        if slenderness > 2.5:
+        slender = pz / max(0.1, min(px, py))
+        if slender > SLENDERNESS_LIMIT:
+            n_warn += 1
             print(
-                f"  [UYARI - Z NARINLIK] H/min(X,Y) = {slenderness:.2f} > 2.5: "
-                "Z katman ayrilmasi riski yuksek! Mumkunse yatay (XY) basin veya boydan M3/M4 metal saplama ekleyin."
+                f"  [UYARI - Z NARINLIK] H/min(X,Y) = {slender:.2f} > {SLENDERNESS_LIMIT}: katman ayrilmasi riski. "
+                "Parcayi yatirin (PART_DOWN_NORMALS) veya boydan M3/M4 civata omurgasi ekleyin."
             )
+        else:
+            print(f"  [OK] Z narinlik {slender:.2f} <= {SLENDERNESS_LIMIT}")
+
+        build_up = rot.copy()
+        build_up.invert()  # baski Z'sini model koordinatina geri cevir
+        up = adsk.core.Vector3D.create(0.0, 0.0, 1.0)
+        up.transformBy(build_up)
+
+        weak = 0
+        for center, axis, radius_cm in internal_holes(body):
+            d_mm = radius_cm * 20.0
+            req_mm = EDGE_FACTOR * d_mm
+            e_mm = min_edge_distance_mm(body, center, axis, radius_cm, req_mm + PROBE_STEP_MM)
+            orient = "DIKEY" if abs(axis.dotProduct(up)) > 0.9 else "YATAY"
+            if e_mm < req_mm:
+                weak += 1
+                print(
+                    f"  [KRITIK - DELIK YIRTILMA] {orient} O{d_mm:.2f} mm @ "
+                    f"({center.x * 10:.1f}, {center.y * 10:.1f}, {center.z * 10:.1f}) mm: "
+                    f"merkez-kenar e={e_mm:.1f} mm < {EDGE_FACTOR}*d={req_mm:.1f} mm. "
+                    "Kulak etini buyutun, deligi iceri alin veya ISO 7093 genis pul + metal burc kullanin."
+                )
+            if orient == "YATAY" and d_mm >= 6.0:
+                print(f"  [BILGI] YATAY O{d_mm:.1f} mm delik: tepeye 45 derece damla (teardrop) profili verin.")
+        if weak:
+            n_fail += 1
+        else:
+            print(f"  [OK] Tum delik kenar mesafeleri >= {EDGE_FACTOR}*d")
 
         sharp = detect_sharp_concave_edges(body)
         if sharp:
-            print(
-                f"  [UYARI - CENTIK GERILMESI] {len(sharp)} adet radyussuz keskin ic kose tespit edildi "
-                "(K_t gerilme yigilmasi). Yuk altindaki ic koselere R1.5-R3.0 mm Fillet ekleyin."
-            )
+            n_warn += 1
+            print(f"  [UYARI - CENTIK] {len(sharp)} radyussuz keskin ic kose (yuk altindakilere R1.5-R3.0 fillet):")
+            for len_mm, (x, y, z) in sharp[:MAX_CORNER_REPORT]:
+                print(f"     - {len_mm:.1f} mm kenar, orta nokta ({x:.1f}, {y:.1f}, {z:.1f}) mm")
+            if len(sharp) > MAX_CORNER_REPORT:
+                print(f"     ... ve {len(sharp) - MAX_CORNER_REPORT} kose daha")
         else:
             print("  [OK] Keskin ic kose bulunmadi.")
 
-        weak_holes = detect_weak_hole_margins(body)
-        for axis_lbl, d_mm, e_mm, req_mm in weak_holes:
-            print(
-                f"  [KRITIK - DELIK YIRTILMA] {axis_lbl} Ø{d_mm:.2f} mm delik kenar mesafesi "
-                f"e={e_mm:.2f} mm < 2.0*d ({req_mm:.2f} mm)! Kulak etini genisletin veya ISO 7093 pul kullanin."
-            )
-        if not weak_holes:
-            print("  [OK] Delik kenar yirtilma mesafeleri >= 2.0*d.")
+    verdict = "FAIL" if n_fail else ("WARN" if n_warn else "PASS")
+    print(f"\nSTRUCT VERDICT: {verdict} (kritik govde={n_fail}, uyari={n_warn})")

@@ -28,6 +28,27 @@ GROUND_TO_Z0 = True
 AUTO_CONVERT_FACETED_BREP = True
 MAX_FACET_TRIANGLES = 20000
 ALLOW_REIMPORT = False  # True: Remix_Workspace doluyken yine de ekle (kopya olusur!)
+# False: acik belge remix disi baska bir tasarim iceriyorsa script hicbir sey degistirmeden DURUR.
+ALLOW_NON_EMPTY_DOCUMENT = False
+REMIX_COMPONENTS = ("Original_Reference", "Remix_Workspace", "Remix_Output_Export",
+                    "Print_Plate_Export", "Test_Coupons_Export")
+
+
+def foreign_content(design: adsk.fusion.Design) -> list:
+    """Remix bilesenleri disindaki mevcut tasarim icerigini listeler (bos belgede [] doner)."""
+    root = design.rootComponent
+    found = []
+    for i in range(root.occurrences.count):
+        name = root.occurrences.item(i).component.name
+        if name not in REMIX_COMPONENTS:
+            found.append(f"bilesen '{name}'")
+    if root.bRepBodies.count:
+        found.append(f"{root.bRepBodies.count} kok govde")
+    if root.meshBodies.count:
+        found.append(f"{root.meshBodies.count} mesh govde")
+    if root.sketches.count:
+        found.append(f"{root.sketches.count} kok sketch")
+    return found
 
 
 def ensure_component(root_comp: adsk.fusion.Component, name: str) -> adsk.fusion.Occurrence:
@@ -131,6 +152,14 @@ def run(_context: str):
 
     if not os.path.isfile(SOURCE_FILE):
         raise FileNotFoundError(f"Kaynak dosya bulunamadi: {SOURCE_FILE}")
+
+    foreign = foreign_content(design)
+    if foreign and not ALLOW_NON_EMPTY_DOCUMENT:
+        raise RuntimeError(
+            "DURDURULDU: Acik belge baska bir tasarim iceriyor (" + ", ".join(foreign) + "). "
+            "Kullanicidan yeni bos bir Fusion belgesi acmasini isteyin; mevcut belgeye eklemeyi "
+            "acikca isterse ALLOW_NON_EMPTY_DOCUMENT = True yapin."
+        )
 
     if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
         design.designType = adsk.fusion.DesignTypes.ParametricDesignType

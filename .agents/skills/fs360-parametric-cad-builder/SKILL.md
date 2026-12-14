@@ -41,10 +41,11 @@ Modelleme scripti göndermeden **önce** sırasıyla çağır:
 ### 3. Artımlı (Incremental) ve Atomik Script Stratejisi
 Tek seferde dev bir script göndermek yerine tasarımı **4 temiz adımda** yürüt:
 - **Adım 4.1 — Bootstrap & `User Parameters`:** [fusion_parametric_bootstrap.py](./scripts/fusion_parametric_bootstrap.py) şablonunu temel alarak tasarımın `ParametricDesignType` olduğunu doğrula, `User Parameters` tablosunu kur, ana bileşenleri oluştur. Yalnızca baştaki ayar bloğunu değiştir:
-  - `MATERIAL` / `NOZZLE_MM` / `LAYER_MM`: `fit_press`, `fit_slip`, `fit_loose`, `fit_hinge`, `wall_t`, `corner_r` otomatik olarak malzeme matrisinden seçilir (`0.6/0.8 mm` nozzle düzeltmesi dahil).
-  - `COMPONENTS`: Projeye göre (ör. braket için `["Reference_BOM", "Bracket_Main"]`).
-  - `EXTRA_PARAMS`: Faz 1'de doğrulanan BOM ölçüleri (kaynak yorumda).
+  - `MATERIAL` + `PRINTER_PROFILE`: `python -B "<SKILL_DIR>/../fs360-3dprint-orchestrator/scripts/printer_profile_memory.py" export-bootstrap --material <FILAMENT>` çıktısını **aynen yapıştır** (değerleri elle kopyalama). `fit_*`, `wall_t`, `corner_r`, `elephant_chamfer` ve `bed_x/y/z` buradan türetilir. `NOZZLE_MM` / `PRINTER_TIER` yalnızca profil yokken yedek olarak kullanılır; çıktıda `Yazici: yedek sabitler` görürsen profil yapıştırılmamış demektir.
+  - `COMPONENTS`: Tasarım Onay Özeti'ndeki bileşen adlarıyla birebir (ör. braket için `["Reference_BOM", "Bracket_Main"]`).
+  - `EXTRA_PARAMS`: Onay özetindeki BOM ölçüleri (kaynak yorumda).
   - `OVERWRITE_EXISTING = False` (varsayılan): Script tekrar çalıştırılınca teşhis sonrası ayarlanmış değerler korunur.
+  - **Belge koruması:** Açık belge bu şablonla kurulmamış başka bir tasarım içeriyorsa script hiçbir şeyi değiştirmeden `DURDURULDU` hatası verir. Kullanıcıdan yeni boş belge açmasını iste; yalnızca mevcut belgeye eklemeyi açıkça isterse `ALLOW_NON_EMPTY_DOCUMENT = True` yap.
 - **Adım 4.2 — `Reference_BOM` (Hayalet Referans Parçalar) + Ana Kabuk:**
   - Önce BOM'daki kart/motor/rulman/pil gibi gerçek parçaların basitleştirilmiş 3D zarf + konnektör + delik modellerini `Reference_BOM` bileşenine çiz (opaklığı `%35` yap veya farklı renk ver ki çakışma/hiza gözle görülsün; `Reference_BOM` dışa aktarımda baskı parçalarına karıştırılmaz).
   - Ardından `Enclosure_Base` ve varsa `Enclosure_Lid` ana gövde kabuklarını oluştur.

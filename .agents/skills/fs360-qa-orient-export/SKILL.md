@@ -59,6 +59,13 @@ Bu skill, parametrik tasarım bittikten sonra modelin hem mekanik doğruluğunu 
 6. Dışa aktarım bitince `Print_Plate_Export` bileşeninin görünürlüğü kapatılır (`occ.isLightBulbOn = False`), böylece kullanıcının ekranında düzenli ana montaj görünümü kalır.
 7. Son olarak `Print_Plate_Export` geçici açıkken `top` ekran görüntüsü alınıp tekrar gizlenerek baskı yönünün doğru yattığı doğrulanabilir.
 
+### Aşama 5.4 — Diskteki STL'nin Bağımsız Son Denetimi (HARD GATE)
+Fusion içi QA, export'tan sonra dosyada oluşabilecek hataları (açık mesh, ters normal, yanlış yön/tabla taşması) görmez. Her `*_PRINT.stl` için MCP çağrısı gerektirmeyen CLI'ı çalıştır:
+`python -B "<SKILL_DIR>/../fs360-existing-print-analyzer/scripts/stl_mesh_audit.py" <dosya_PRINT.stl> --material <FILAMENT> --bed <X Y Z> --json`
+- `verdict: FAIL` → dosyayı teslim etme; `critical` listesindeki nedeni düzelt, yeniden export et.
+- `bed_area_mm2` çok düşükse baskı yönü yanlış yatmıştır (`PART_DOWN_NORMALS` kontrol).
+- `mass_g_estimate` ve `overhang_area_mm2` değerlerini Faz 6 raporuna aktar.
+
 ---
 
 ## Doğrulama Notu

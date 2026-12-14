@@ -45,6 +45,7 @@ Toplam puan (`S = 0..10`) hesaplanır ve **soru sayısı tam olarak 5–10 aral�
 1. Soruları **tek seferde** numaralı (`1..N`) ve kısa, net seçeneklerle sor (uygunsa çoktan seçmeli/önerilen varsayılanlı `ask_question` aracını veya numaralı markdown listeyi kullan; 5'ten fazla soruda iki kısa tur yerine kullanıcıya tek bir düzenli blok veya 2 grup halinde sunabilirsin ama toplam soru sayısı 5–10 kuralına uymalıdır).
 2. **Faz 1 bulgularını paylaş:** Soruların üstünde kısaca hangi parçaların resmi ölçülerini bulduğunu ve **hangi parçaların ölçüsünün/varyantının belirsiz olduğunu** 2–3 satırda özetle.
 3. Her sorunun yanında önerilen bir mühendislik varsayılanı belirt (örn. `Varsayılan öneri: PETG, 0.4 mm nozzle, 0.20 mm katman`).
+4. **Cevaplardan sonra:** Doğrudan modellemeye geçme; Faz 3 planlamasını yapıp [design-approval-template.md](./design-approval-template.md) ile Tasarım Onay Özeti'ni sun. Modelleme kapısı orasıdır.
 
 ---
 
@@ -54,7 +55,8 @@ Toplam puan (`S = 0..10`) hesaplanır ve **soru sayısı tam olarak 5–10 aral�
 - **Belirsiz BOM Varyantı / Resmi Ölçü:** "Listenizdeki `<Parça>` için piyasada birden fazla PCB/gövde varyantı var (örn. 30-pin vs 38-pin ESP32, M8 vs M11 DC jak). Elinizdeki tam üretici model kodunu/linkini veya kumpasla dış en×boy×delik ekseni ölçülerini paylaşabilir misiniz?"
 - **FDM Filament & Ortam (BELİRTİLMEDİYSE MUTLAKA SOR):** "Hangi FDM malzemeyle/filamentle baskı alacaksınız (`PLA`, `PETG`, `ABS`, `ASA`, `CF` katkılı vb.)? Ayrıca parça yüksek ısı (motor/güneş/elektronik >50°C), dış mekan veya sürekli statik yük görecek mi?"
 - **Mekanik Yük, Yön & Süre (Yük Taşıyan Parçalarda):** "Parça ne kadar yük taşıyacak (yaklaşık kg/N), yük hangi yönden gelecek ve bu yük kısa süreli mi yoksa sürekli statik / titreşimli mi (PLA sünme ve katman yönü hesabı için)?"
-- **Yazıcı Nozzle & Tabla:** "Nozzle çapınız (`0.4 mm` varsayılan, `0.6 mm` vb.), hedef katman yüksekliğiniz (`0.20 mm` varsayılan) ve baskı tablanızın X×Y×Z sınırı nedir?"
+- **Yazıcı Modeli (YALNIZCA hafızada kayıt YOKSA — `exists: false`):** "Hangi 3D yazıcıyı kullanıyorsunuz (marka/model)? `0.4 mm` dışında bir nozzle kullanıyorsanız çapını da belirtin." (Tabla/kasa/sınıf modelden otomatik çıkarılır; tabla ölçüsünü ayrıca sorma. Kayıt varsa bu soru hiç sorulmaz, yalnızca tek satır hatırlatma yapılır.)
+- **Katman Yüksekliği (yalnızca ince detay/yazı veya hızlı taslak söz konusuysa):** "Varsayılan `0.20 mm` katman uygun mu, yoksa ince detay için `0.12–0.16 mm` mi?"
 - **Birleştirme & Sök-Tak:** "Kapak ve parça birleşiminde hangi yöntemi tercih edersiniz? (M3 pirinç heat-set insert, gömülü altıgen/kare somun tuzağı, doğrudan vida dişi veya desteksiz XY snap-fit klips)"
 - **Port, Ekran & Kablo Çıkışı:** "Hangi portların/ekranların/butonların dışarıdan erişilebilir olması gerekiyor ve güç/veri kabloları kutunun hangi yüzünden (`arka`, `sağ`, `alt`) çıkmalı?"
 - **Sabitleme & Dış Montaj:** "Tasarım nasıl sabitlenecek? (Masaüstü kaydırmaz ayak, duvar vida kulağı, 2020/2040 sigma profil, DIN ray, VESA veya mıknatıs yuvası)"

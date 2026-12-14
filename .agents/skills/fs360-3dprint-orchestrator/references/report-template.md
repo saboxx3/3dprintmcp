@@ -35,7 +35,7 @@ Fusion 360 modellemesi, kesit/çakışma kontrolü ve baskı yönü dışa aktar
 - **Malzeme, Yük Rejimi & Sünme (Creep) Kontrolü:** `<Seçilen filamentin yük/sıcaklık/sünme uygunluğu>`
 - **Yük Akışı & Baskı Yönü:** `<Ana eğilme/çekme yüklerinin XY sürekli duvar hatlarında karşılandığı veya boydan civata/omurga ile kilitlendiği doğrulaması>`
 - **Yapısal Detaylar:** `<Çevre duvar sayısı (perimeter), iç köşe radyüsleri (R >= 1.5 mm), gusset/kaburga ve e >= 2.0*d delik kenar mesafesi / pul yuvaları>`
-- **Hesaplanan Emniyet Katsayısı (`SF`):** `<Varsa test_structural_calc.py veya fusion_structural_reinforcer_audit.py sonucu>`
+- **Hesaplanan Emniyet Katsayısı (`SF`):** `<Varsa structural_calc.py veya fusion_structural_reinforcer_audit.py sonucu>`
 
 ## 5. Parça Bazlı Baskı Yönü ve Slicer Talimatları
 | Parça | Tabla Yönü (`Z=0` Yüzeyi) | Duvar / Üst-Alt | Dolgu | Destek |

@@ -36,6 +36,8 @@ Aşağıdaki uzman alt skill'ler bu orkestratör tarafından devreye alınır:
 
 > **TÜM MODLARDA (`Mod 1..4`) GEÇERLİDİR:** Kullanıcı mesajında hangi FDM filamentle (`PLA`, `Tough PLA`, `PETG`, `ABS`, `ASA`, `TPU`, `PETG-CF` vb.) baskı alacağını **açıkça belirtmediyse**, ajan asla kendi kendine `PLA` veya `PETG` varsayımıyla modellemeye/analize/remixe geçemez. **İlk soru turunda mutlaka ama mutlaka hangi malzemeyle baskı alacağını sormak zorundadır.**
 > Kullanıcı malzemeyi belirttiğinde bile ajan seçilen malzemeyi yük süresi (**sünme/creep**), sıcaklık ve katman ayrılması yönü açısından denetler.
+>
+> **Script malzeme anahtarları (tek liste):** `PLA`, `TOUGH_PLA` (`PLA+`), `PETG`, `PETG-CF`, `ABS`, `ASA`, `TPU`. Takma adlar scriptlerde otomatik eşlenir. Bunların dışında bir filament (ör. `PA-CF`, `PC`) seçilirse en yakın anahtarı kullan, raporda **"tablo dışı malzeme — test mastarıyla kalibre edin"** notu düş ve Mod 3 test mastarını öner. `TPU` rijit mukavemet hesabına (`structural_calc.py`) sokulmaz.
 
 ---
 
@@ -54,9 +56,9 @@ Yazıcı modeli projeden projeye değişmediği için kullanıcıya **yalnızca 
    - İlk soru turunda **1 defalık** kullanıcının yazıcı marka/modelini (ve `0.4 mm` dışında bir nozzle kullanıyorsa nozzle çapını) sor.
    - Kullanıcı yanıtladığı anda 4 genel cihaz özelliğini (`Tabla Hacmi`, `Açık/Kapalı Kasa`, `Modern Kalibreli / Klasik Sınıf`, `Nozzle Çapı`) kaydedip kalıcı hale getir:
      `python -B "<SKILL_DIR>/scripts/printer_profile_memory.py" set --model "<Model>" --nozzle <0.4>`
-4. **Profili Scriptlere Aktar (tek kaynak):** Profil değerlerini scriptlerin ayar bloklarına yaz; ayrıca soru sorma:
-   - `fusion_parametric_bootstrap.py`: `NOZZLE_MM = nozzle_dia_mm`, `PRINTER_TIER = tier`, profilde `fit_slip_calibrated: true` ise `CALIBRATED_FIT_SLIP_MM = fit_slip_mm`.
-   - `fusion_qa_and_section.py` / `fusion_orient_and_export.py`: `BED_SIZE_MM = bed_xyz_mm`.
+4. **Profili Scriptlere Aktar (tek kaynak, elle kopyalama yok):** Ayrıca soru sorma:
+   - `fusion_parametric_bootstrap.py`: `python -B "<SKILL_DIR>/scripts/printer_profile_memory.py" export-bootstrap --material <FILAMENT>` çıktısındaki satırları ayar bloğundaki karşılıklarının yerine yapıştır (`MATERIAL`, `PRINTER_PROFILE`).
+   - `fusion_qa_and_section.py` / `fusion_orient_and_export.py`: aynı çıktıdaki `BED_SIZE_MM` satırını kullan.
    - **Tolerans kuralı:** `fit_slip` = kalibre değer (varsa) > malzeme tabanı + sınıf farkı (`standard_classic` +0.05) + nozzle farkı (`>= 0.6 mm` +0.05). `check` komutu aynı kuralla `recommended_params.fit_slip_mm` döndürür.
 5. **Otomatik Tabla & Kasa Denetimi (`Faz 3 & Faz 5`):**
    - `printer_profile_memory.py check --material <FILAMENT> --size <X Y Z>` çalıştırarak parça tablayı aşıyorsa pimli bölme (`fs360-model-remixer`), açık kasada `ABS/ASA` seçildiyse çarpılma önlemi uygula.
@@ -83,11 +85,14 @@ Yazıcı modeli projeden projeye değişmediği için kullanıcıya **yalnızca 
 | Modelden kesit test kuponu | `fs360-test-print-generator/scripts/fusion_slice_test_coupon.py` | Hayır | `COUPONS` |
 | Hazır FDM/M3 test mastarı | `fs360-test-print-generator/scripts/fusion_maker_test_gauge.py` | Hayır | — |
 | Hazır model içe aktarma | `fs360-model-remixer/scripts/fusion_remix_import_and_prep.py` | Hayır | `SOURCE_FILE`, `MESH_UNITS` |
-| Pimli bölme / deliksiz uzatma | `fs360-model-remixer/scripts/fusion_remix_split_and_dowel.py` | Hayır | `OPERATION_MODE`, `SPLIT_AXIS`, `SPLIT_POS_MM`, `STRETCH_DELTA_MM`, `DOWEL_POSITIONS_MM` |
-| Mukavemet denetimi (keskin köşe, delik kenarı, Z narinlik) | `fs360-structural-strength-design/scripts/fusion_structural_reinforcer_audit.py` | **Evet** | — |
-| Konsol/braket ön boyutlandırma (CLI) | `fs360-structural-strength-design/scripts/structural_calc.py` | — | CLI argümanları |
+| Pimli bölme / deliksiz uzatma | `fs360-model-remixer/scripts/fusion_remix_split_and_dowel.py` | Hayır | `MATERIAL`, `BED_SIZE_MM`, `OPERATION_MODE`, `SPLIT_AXIS`, `SPLIT_POS_MM`, `STRETCH_DELTA_MM`, (gerekirse `TARGET_BODY_NAME`, `DOWEL_POSITIONS_MM`) |
+| Mukavemet denetimi (baskı yönünde Z narinlik, gerçek delik et kalınlığı, keskin köşe konumları) | `fs360-structural-strength-design/scripts/fusion_structural_reinforcer_audit.py` | **Evet** | `PART_DOWN_NORMALS` (export ile aynı) |
+| Mukavemet ön boyutlandırma: konsol / basit kiriş / kulak çekmesi, SF, sehim, sıcaklık, ezilme (CLI) | `fs360-structural-strength-design/scripts/structural_calc.py` | — | `--material --case --regime --load-kg --temp-c ...` (çıktı her zaman JSON) |
 | Yazıcı profili hafızası (CLI) | `fs360-3dprint-orchestrator/scripts/printer_profile_memory.py` | — | `get` / `set` / `check` |
-| Fusion açık değilken STL denetimi (CLI) | `fs360-existing-print-analyzer/scripts/stl_mesh_audit.py` | — | dosya yolu |
+| STL denetimi: su geçirmezlik, ters normal, birim, tabla, çıkıntı, gramaj (CLI) | `fs360-existing-print-analyzer/scripts/stl_mesh_audit.py` | — | `<stl> --material --bed --json` |
+| STL birim düzeltme / Z=0 hizalama / delik-koruyucu uzatma (CLI) | `fs360-model-remixer/scripts/stl_remix_ops.py` | — | `<stl> --auto-units --stretch-x --split-x --out --json` |
+
+**CLI çıktı sözleşmesi:** CLI araçları `--json` ile tek JSON nesnesi yazar; çıkış kodu `0` = engel yok, `2` = kritik bulgu / emniyet yetersiz, `1` = kullanım hatası. Çıktıyı ekran görüntüsü veya ek MCP çağrısı yerine doğrudan karar için kullan.
 
 \* QA scripti kesit analizi oluşturduğu için `readOnly: false` gerekir; geometriye dokunmaz.
 
@@ -100,7 +105,7 @@ Tüm scriptler **ortak bileşen adlandırmasını** kullanır ve şu bileşenler
 Kullanıcı isteğine göre ilgili modu seç:
 
 - **Mod 1 — Sıfırdan BOM Tabanlı Yeni Tasarım (Varsayılan):** Aşağıdaki Faz 0–6 akışını uygula; büyük/uzun baskılarda Faz 5 sonunda `fs360-test-print-generator` ile 10–15 dakikalık doğrulama kuponu öner.
-- **Mod 2 — Mevcut Model / Basılmış Parça Analizi ve Revizyonu:** Kullanıcı açık Fusion 360 modelini, STL/STEP dosyasını veya basılmış fiziksel bir parçayı analiz edip düzeltmek istiyorsa doğrudan `fs360-existing-print-analyzer` skill'ini uygula; CAD revizyonu sonrası `fs360-test-print-generator` ile sadece değişen bölgeden test kuponu üret.
+- **Mod 2 — Mevcut Model / Basılmış Parça Analizi ve Revizyonu:** Kullanıcı açık Fusion 360 modelini, STL/STEP dosyasını veya basılmış fiziksel bir parçayı analiz edip düzeltmek istiyorsa doğrudan `fs360-existing-print-analyzer` skill'ini uygula (yalnızca `.stl` varsa önce MCP'siz `stl_mesh_audit.py` çalıştır); CAD revizyonu sonrası `fs360-test-print-generator` ile sadece değişen bölgeden test kuponu üret.
 - **Mod 3 — Doğrudan Test Baskısı / Kalibrasyon Kartı Üretimi:** Kullanıcı yazıcı/filament toleranslarını veya M3 donanımını test etmek ya da açık modelden hızlı test kesiti almak istiyorsa doğrudan `fs360-test-print-generator` skill'ini uygula.
 - **Mod 4 — Hazır Model Remixleme / Uyarlama (`STL / 3MF / OBJ / STEP`):** Kullanıcı elindeki veya internetten indirdiği hazır bir modele yeni montaj ayağı (2020 profil, VESA, Skadis, Keyhole, GoPro), yeni port/insert yuvası eklemek, delikleri bozmadan boyunu uzatmak veya tablaya sığması için pimli bölmek istiyorsa `fs360-model-remixer` skill'ini uygula.
 
@@ -121,7 +126,7 @@ Kullanıcıya soru sormadan **önce** `fs360-bom-datasheet-resolver` skill'ini o
 3. Ticari modüller, sensörler, ekranlar, batarya yuvaları ve özel parçalar için `search_web` ile resmi üretici datasheet / mekanik çizim ara.
 4. Varyantı veya ölçüsü belirsiz kalan her parçayı **`DOĞRULANAMADI`** olarak işaretle; **asla yaklaşık ölçü uydurma**. Bu belirsizlikleri Faz 2'deki soru paketinin içine yerleştir.
 
-### Faz 2 — Detay Yoğunluğuna Göre Dinamik 5–10 Soru Kapısı (HARD GATE)
+### Faz 2 — Detay Yoğunluğuna Göre Dinamik 5–10 Soru Turu
 [intake-question-rubric.md](./references/intake-question-rubric.md) dosyasındaki **10 Kriterli Detay Tamlık Matrisi**ni uygula:
 1. Kullanıcının verdiği bilgileri 10 kriter üzerinden puanla (`0–10` arası dolu kriter).
 2. Puan karşılığı kadar soru üret (**her zaman 5 ile 10 soru arası**):
@@ -130,7 +135,7 @@ Kullanıcıya soru sormadan **önce** `fs360-bom-datasheet-resolver` skill'ini o
    - **3–4 kriter dolu (Kısa istek):** **8–9 soru**.
    - **0–2 kriter dolu (Çok genel istek):** **10 soru** (konsept, belirsiz BOM varyantları, filament türü, yazıcı nozzle/katman, birleştirme, port erişimi, sabitleme dahil).
 3. **Kural:** Kullanıcının zaten net cevapladığı hiçbir kriteri tekrar sorma. Belirsiz kalan resmi parça ölçülerini (`30-pin` vs `38-pin`, buton çapı vb.) soru sayısının içine dahil et.
-4. **HARD GATE (Modelleme Yasağı):** Kullanıcı bu 5–10 soruyu yanıtlayıp özet ölçü/tasarım planını onaylamadan Fusion 360 MCP araçlarıyla (`fusion_mcp_execute`) **hiçbir modelleme komutu çalıştırma**.
+4. **Modelleme Yasağı sürer:** Cevaplar gelince doğrudan modellemeye geçme; önce Faz 3 planlamasını yap ve Faz 3 sonundaki **Tasarım Onay Özeti** kapısından geç.
 5. **Varsayılanla devam:** Kullanıcı bazı sorulara cevap vermeden *"sen karar ver / varsayılanlar olsun"* derse, o soruların yanındaki önerilen varsayılanları kullan ve onay özetinde **"varsayılan"** etiketiyle göster; tekrar sorma. İki istisna bu kapsama girmez: **baskı malzemesi** (Mutlak Kural — kullanıcı açıkça seçmeli) ve `DOĞRULANAMADI` işaretli ölçüler (ürün kodu/kumpas ölçüsü şarttır).
 
 ### Faz 3 — FDM DfAM, Mukavemet ve Parametre Planlaması
@@ -138,20 +143,24 @@ Kullanıcı cevapları (baskı malzemesi dahil) ve onaylanan resmi ölçüler ge
 1. Seçilen FDM filamentine (`PLA`, `PETG`, `ABS`, `ASA` vb.) göre tek/çift taraflı geçme boşluklarını, duvar kalınlıklarını (`N * nozzle_dia` — yük altında min `4–6` perimeter), taban/tavan katlarını (`M * layer_h`) ve ısı/çekme/sünme stratejisini belirle.
 2. Her basılacak parça için **baskı yönünü (`Z = 0` tabla yüzeyi)** modellemeye başlamadan önce kararlaştır; eğilme/çekme yüklerinin `XY` sürekli hat yönünde karşılanmasını, keskin iç köşelerde `R >= 1.5–3.0 mm` radyüs bulunmasını ve gerekirse boydan civata/gusset/pul yuvası eklenmesini planla.
 3. Kritik yük taşıyan parçalarda boyutlandırmayı `<SKILL_DIR>/../fs360-structural-strength-design/scripts/structural_calc.py` ile doğrula.
+4. Tahmini dış ölçülerle `printer_profile_memory.py check --material <FILAMENT> --size <X Y Z>` çalıştır; tablaya sığmama veya malzeme uyarılarını özete taşı.
+5. **HARD GATE — Tasarım Onay Özeti:** [design-approval-template.md](./references/design-approval-template.md) şablonunu birebir doldurup sun (parça listesi + her parçanın baskı yönü, `Reference_BOM` ölçüleri, ana `User Parameters`, birleştirme/erişim, mukavemet/riskler, varsayılanla doldurulanlar — her değer kaynağıyla). Kullanıcı açıkça onaylamadan `fusion_mcp_execute` ile **hiçbir değiştirici script çalıştırma**. Onaylanan özet Faz 4 için sözleşmedir: bileşen adları, baskı yönleri ve parametre adları aynen kullanılır.
 
 ### Faz 4 — Fusion 360 MCP Parametrik Modelleme
 `fs360-parametric-cad-builder` skill'ini oku ve uygula:
-1. Önce açık belgeyi ve aktif komutu kontrol et (`fusion_mcp_read`).
-2. `User Parameters` tablosunu kur (`nozzle_dia`, `layer_h`, `wall_t`, `fit_slip`, `fit_press` ve tüm BOM ölçüleri).
+1. Önce açık belgeyi ve aktif komutu kontrol et (`fusion_mcp_read`). Tasarım **boş/yeni bir belgede** başlar; açık belge başka bir tasarım içeriyorsa kullanıcıdan yeni belge açmasını iste (bootstrap bunu ayrıca denetler ve durur).
+2. `printer_profile_memory.py export-bootstrap --material <FILAMENT>` çıktısını bootstrap'ın ayar bloğuna **aynen yapıştır** (elle değer kopyalama) ve `User Parameters` tablosunu kur (`nozzle_dia`, `layer_h`, `wall_t`, `fit_slip`, `fit_press`, `bed_x/y/z` ve onay özetindeki tüm BOM ölçüleri). Bootstrap bu parametrelerin **tek yazarıdır**.
 3. Bileşenleri ayır: `Reference_BOM` (hayalet kontrol gövdeleri) ve basılacak bileşenler (`Enclosure_Base`, `Enclosure_Lid`, `Bracket_...`).
 4. Artımlı ve atomik Python scriptleri ile (`try/except` kullanmadan, `cm = mm / 10.0` kuralıyla) katman katman inşa et; pah ve radyüsleri timeline sonuna bırak; ara adımlarda timeline sağlığını kontrol et.
 
 ### Faz 5 — Kesit Analizi, Mukavemet Denetimi, Çakışma Testi ve Baskı Yönünde Export
 `fs360-qa-orient-export` skill'ini (ve yük taşıyan parçalarda `fs360-structural-strength-design/scripts/fusion_structural_reinforcer_audit.py` denetimini) oku ve uygula:
+0. Yük taşıyan parça varsa önce mukavemet denetimini (`readOnly: true`, `PART_DOWN_NORMALS` export ile aynı) çalıştır; `STRUCT VERDICT: FAIL` ise export'a geçme.
 1. Tüm basılacak parçalar ile `Reference_BOM` arasında `analyzeInterference` çalıştır; script çıktısındaki `QA VERDICT: PASS` satırını (0 çakışma, 0 sağlıksız timeline, tablaya sığma) doğrula.
 2. Kritik montaj eksenlerinden `SectionAnalyses` kesiti oluştur ve kesit açıkken `screenshot` alıp iç boşlukları/oturmaları görsel olarak denetle.
 3. Kesiti gizleyip (`isLightBulbOn = False`) `iso-top-right`, `front`, `top` ekran görüntüleri al.
 4. Ana montajı bozmadan `Print_Plate_Export` bileşeni içinde parçaları seçilen `Z = 0` baskı yönüne yatırıp diz; `.stl`, `.3mf` ve `.step` dosyalarını dışa aktar ve `Print_Plate_Export` görünürlüğünü kapat.
+5. **Son Kapı — Diskteki Dosyayı Doğrula (HARD GATE):** Her `<Proje>_<Parca>_PRINT.stl` için `stl_mesh_audit.py <stl> --material <FILAMENT> --bed <bed_xyz_mm> --json` çalıştır. `verdict: FAIL` (açık mesh, ters normal, tablaya sığmama, tabla teması yok) olan dosyayı **baskıya hazır olarak teslim etme**; nedenini düzelt ve yeniden export et. Raporun gramaj ve çıkıntı satırlarını bu çıktıdan doldur.
 
 ### Faz 6 — Teslimat Raporu
 [report-template.md](./references/report-template.md) şablonunu birebir doldurarak kullanıcıya şu özetleri sun:

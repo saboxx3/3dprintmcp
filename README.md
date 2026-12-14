@@ -75,7 +75,8 @@ flowchart TD
 │   ├── references/
 │   │   └── physical-print-diagnosis-matrix.md
 │   └── scripts/
-│       └── fusion_existing_model_analyzer.py
+│       ├── fusion_existing_model_analyzer.py
+│       └── stl_mesh_audit.py            # MCP'siz STL denetimi: su geçirmezlik, ters normal, birim, tabla, gramaj (--json)
 ├── fs360-test-print-generator/          # Modele özel kesit kuponu & M3/geçme test mastarı
 │   ├── SKILL.md
 │   ├── references/
@@ -89,13 +90,15 @@ flowchart TD
     │   └── remix-operations-catalog.md  # Defeature, Split-Stretch, 2020/VESA/Skadis/GoPro, Pimli Bölme
     └── scripts/
         ├── fusion_remix_import_and_prep.py
-        └── fusion_remix_split_and_dowel.py
+        ├── fusion_remix_split_and_dowel.py
+        └── stl_remix_ops.py             # MCP'siz STL birim düzeltme, Z=0 hizalama, delik-koruyucu uzatma (--json)
 
 tests/
-├── validate_skill_tree.py               # YAML/description, link, script referansı, AST, zero-try/except, iç içe bileşen filtresi, zorunlu malzeme & gizlilik testi
-├── sample_stl_audit.py                  # Bağımsız STL FDM analiz aracı + --demo sentetik test
-├── test_stl_remix_ops.py                # Bağımsız STL hizalama, birim kontrolü & delik-koruyucu uzatma testi
-├── test_structural_calc.py              # Bağımsız FDM mukavemet, creep ve emniyet katsayısı hesaplayıcısı
+├── run_all.py                           # Tüm yerel testleri tek komutla çalıştırır
+├── validate_skill_tree.py               # YAML/description, link, Script Kataloğu, malzeme tablosu tutarlılığı, AST, zero-try/except, gizlilik
+├── sample_stl_audit.py                  # stl_mesh_audit.py skill scriptini çalıştırır (kopya kod yok)
+├── test_stl_remix_ops.py                # stl_remix_ops.py skill scriptini çalıştırır (kopya kod yok)
+├── test_structural_calc.py              # structural_calc.py skill scriptini + takma ad/anizotropi kontrollerini test eder
 ├── test_printer_profile_memory.py       # 1 defalık yazıcı modeli hafızası & genel cihaz profili testi
 └── test_prompts_and_cases.md            # Ajanı tüm modlarda denemek için 10 hazır Türkçe test istemi
 ```
@@ -107,11 +110,15 @@ tests/
 Depodaki yapısal bütünlüğü, STL analizini, STL remix işlemlerini, FDM mukavemet hesaplamalarını ve kalıcı yazıcı profili hafızasını Fusion 360 açmadan test etmek için:
 
 ```bash
-python -B tests/validate_skill_tree.py
-python -B tests/sample_stl_audit.py --demo
-python -B tests/test_stl_remix_ops.py --demo
-python -B tests/test_structural_calc.py --demo
-python -B tests/test_printer_profile_memory.py --demo
+python -B tests/run_all.py
+```
+
+(Tek tek: `validate_skill_tree.py`, `sample_stl_audit.py --demo`, `test_stl_remix_ops.py --demo`, `test_structural_calc.py --demo`, `test_printer_profile_memory.py --demo`.)
+
+Herhangi bir STL'yi baskı öncesi denetlemek için:
+
+```bash
+python -B .agents/skills/fs360-existing-print-analyzer/scripts/stl_mesh_audit.py model.stl --material PETG --bed 256 256 256 --json
 ```
 
 Özel bir yük taşıyan konsol braketini hızlıca boyutlandırmak için:

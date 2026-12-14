@@ -24,6 +24,27 @@ sys.path.insert(0, str(SCRIPT_DIR))
 import printer_profile_memory as ppm  # noqa: E402
 
 
+def load_bootstrap_with_fake_adsk():
+    """Fusion disinda bootstrap modulunu yukler: adsk.* her ozniteligi kabul eden taklitle degistirilir."""
+    import importlib.util
+    import types
+
+    class _Any:
+        def __getattr__(self, _name):
+            return _Any()
+
+    adsk = types.ModuleType("adsk")
+    adsk.core, adsk.fusion = _Any(), _Any()
+    sys.modules.setdefault("adsk", adsk)
+    sys.modules.setdefault("adsk.core", adsk.core)
+    sys.modules.setdefault("adsk.fusion", adsk.fusion)
+    path = ROOT / ".agents" / "skills" / "fs360-parametric-cad-builder" / "scripts" / "fusion_parametric_bootstrap.py"
+    spec = importlib.util.spec_from_file_location("fusion_parametric_bootstrap", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def run_demo() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         p_file = pathlib.Path(tmp) / "printer_profile.json"
@@ -77,6 +98,55 @@ def run_demo() -> int:
         e3_petg = ppm.check_part_against_profile(e3, "PETG", [50.0, 50.0, 50.0])
         assert e3_petg["recommended_params"]["fit_slip_mm"] == 0.35  # 0.25 + 0.05 sinif + 0.05 nozzle
         assert p1s["fit_slip_calibrated"] is False
+
+        # 7) Takma adlar ve turev filamentler
+        pla_plus = ppm.check_part_against_profile(loaded, "PLA+", [50.0, 50.0, 50.0])
+        assert pla_plus["recommended_params"]["fit_slip_source"] == "material+tier"
+        assert pla_plus["recommended_params"]["fit_slip_mm"] == 0.20
+        cf = ppm.check_part_against_profile(loaded, "petg cf", [50.0, 50.0, 50.0])
+        assert any("nozzle" in w for w in cf["warnings"])
+        unknown = ppm.check_part_against_profile(loaded, "PA12-CF", [50.0, 50.0, 50.0])
+        assert unknown["recommended_params"]["fit_slip_source"] == "tier_default"
+        assert any("tolerans tablosunda yok" in w for w in unknown["warnings"])
+
+        # 8) Nozzle esigi bootstrap ile ayni: 0.5 mm nozzle da +0.05 alir
+        assert ppm.nozzle_extra_mm(0.5) == 0.05 and ppm.nozzle_extra_mm(0.4) == 0.0
+
+        # 9) Uctan uca: export-bootstrap blogu -> bootstrap parametreleri (adsk taklidiyle)
+        ppm.save_profile(p_file, model="Creality Ender 3 V2", nozzle_mm=0.6)
+        e3_loaded = ppm.load_profile(p_file)
+        block = ppm.export_bootstrap_block(e3_loaded, "petg")
+        boot = load_bootstrap_with_fake_adsk()
+        exec(block, boot.__dict__)
+        assert boot.MATERIAL == "PETG"
+        params = {name: expr for name, expr, _u, _c in boot.build_base_params(boot.resolve_printer())}
+        expected_slip = ppm.recommended_fit_slip(e3_loaded, "PETG")
+        assert params["fit_slip"] == f"{expected_slip:.2f} mm", (params["fit_slip"], expected_slip)
+        assert params["nozzle_dia"] == "0.60 mm" and params["bed_x"] == "220.0 mm"
+        assert params["elephant_chamfer"] == "0.55 mm" and params["wall_t"] == "3 * nozzle_dia"
+        # Profil yoksa bed parametresi yazilmaz (yedek sabitler)
+        boot.PRINTER_PROFILE = None
+        fallback = {n for n, *_ in boot.build_base_params(boot.resolve_printer())}
+        assert "bed_x" not in fallback and "fit_slip" in fallback
+
+        # 10) Belge korumasi: yabanci icerik tespiti
+        import types as _t
+
+        def coll(items):
+            return _t.SimpleNamespace(count=len(items), item=lambda i: items[i])
+
+        def fake_design(comp_names, bodies=0, sketches=0):
+            occs = [_t.SimpleNamespace(component=_t.SimpleNamespace(name=n)) for n in comp_names]
+            root = _t.SimpleNamespace(
+                occurrences=coll(occs), bRepBodies=coll([0] * bodies),
+                meshBodies=coll([]), sketches=coll([0] * sketches),
+            )
+            return _t.SimpleNamespace(rootComponent=root)
+
+        assert boot.foreign_content(fake_design([])) == []
+        assert boot.foreign_content(fake_design(["Reference_BOM", "Enclosure_Base"])) == []
+        foreign = boot.foreign_content(fake_design(["Old_Bracket"], bodies=2, sketches=1))
+        assert len(foreign) == 3 and "Old_Bracket" in foreign[0]
 
         print("=== YAZICI PROFILI HAFIZASI DEMO RAPORU ===")
         print(f"  1. P1S Kaydi       : {p1s['bed_xyz_mm']} | {p1s['enclosure']} | fit_slip={p1s['fit_slip_mm']} mm")

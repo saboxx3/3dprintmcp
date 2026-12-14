@@ -60,5 +60,16 @@ Bu skill, basılacak parçaların sadece "sığmasını" değil; gerçek mekanik
 ---
 
 ## Uygulama ve Doğrulama Araçları
-1. **Tasarım Öncesi Hesap:** Kritik yük/kol uzunluğu varsa [structural_calc.py](./scripts/structural_calc.py) (`python -B "<SKILL_DIR>/scripts/structural_calc.py" ...`) CLI aracını çalıştırarak hedef duvar kalınlığı, kesit yüksekliği ve emniyet katsayısını doğrula.
-2. **Model Sonrası Fusion Denetimi:** [fusion_structural_reinforcer_audit.py](./scripts/fusion_structural_reinforcer_audit.py) scriptini `readOnly: true` ile çalıştırıp keskin iç köşeleri, zayıf delik kenar mesafelerini ve narin `Z` kulelerini kontrol et.
+1. **Tasarım Öncesi Hesap (Faz 3, onay özetinden önce):** [structural_calc.py](./scripts/structural_calc.py) CLI aracını kullanıcının yük tarifine göre çalıştır:
+   ```
+   python -B "<SKILL_DIR>/scripts/structural_calc.py" --material <FILAMENT> --orientation XY|Z \
+     --case cantilever|simply|tension --regime static|sustained|impact --load-kg <kg> \
+     --arm-mm <kol> --width-mm <b> --height-mm <h> --wall-mm <kabuk; 0=dolu> \
+     [--hole-dia-mm d --edge-dist-mm e --flange-mm t --bolts n] [--temp-c <ortam °C>] [--max-deflection-mm <limit>]
+   ```
+   - **Yük rejimi eşlemesi:** anlık/hafif → `static` (SF ≥ 2.0); raf, askı, vida ön-gerilmesi, titreşim → `sustained` (SF ≥ 3.0; PLA/Tough PLA'da ≥ 4.5 + `CREEP_RISK`); düşme, çarpma, darbe → `impact` (SF ≥ 4.5). `--orientation Z` (yük katmanları ayırıyor) her zaman SF ≥ 4.5 ister.
+   - **Yük durumu eşlemesi:** duvar braketi/kanca kolu → `cantilever`; iki ucu tutulan çubuk/raf → `simply`; askı kulağı/çekilen plaka → `tension` (`--width-mm` kulak genişliği, `--height-mm` kalınlık).
+   - Sehim varsayılan sınırı `açıklık/100`; araba içi, güneş, motor yakını gibi ortamlarda `--temp-c` mutlaka ver (HDT yakınında dayanım düşürülür, `HDT-10°C` üstünde `TEMP_CRITICAL`).
+   - Çıkış kodu `2` veya `flags` doluysa tasarımı büyüt (önce `--height-mm`, sonra `--wall-mm`), baskı yönünü `XY`'ye çevir veya malzemeyi değiştir; sonucu onay özetinin "Mukavemet & Risk" satırına yaz.
+2. **Model Sonrası Fusion Denetimi (Faz 5, export'tan önce):** [fusion_structural_reinforcer_audit.py](./scripts/fusion_structural_reinforcer_audit.py) scriptini `readOnly: true` ile çalıştır. `PART_DOWN_NORMALS` sözlüğünü `fusion_orient_and_export.py` ile **aynı** doldur; narinlik ve delik yönü baskı yönüne göre ölçülür. Delik kenar mesafesi gövde kutusuna göre değil, delik çevresindeki gerçek malzeme yoklanarak (komşu delikler dahil) ölçülür; keskin iç köşeler konumlarıyla listelenir.
+   - Son satır `STRUCT VERDICT: FAIL` (delik yırtılma riski) ise export'a geçme; düzelt ve tekrar çalıştır. `WARN` ise uyarıları rapora yaz ve yük taşıyan köşeleri düzelt.

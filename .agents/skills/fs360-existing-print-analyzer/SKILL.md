@@ -40,7 +40,9 @@ Bu skill iki senaryoda devreye girer:
    - **UYARI (Destek / Tolerans Riski):** `>45°` çıkıntı alanları, fil ayağı pahı eksikliği, `> Ø6 mm` yatay dairesel delik, `PLA` ile yüksek ısı riski.
    - **BİLGİ (Üretim Özeti):** Dış boyut, hacim, yaklaşık gramaj ve önerilen tabla yönü.
 
-> Eğer kullanıcının yalnızca yerel bir `.stl` dosyası varsa (Fusion 360 açık değilse), [stl_mesh_audit.py](./scripts/stl_mesh_audit.py) (`python -B "<SKILL_DIR>/scripts/stl_mesh_audit.py" <dosya.stl>`) CLI aracı da mesh analizi için kullanılabilir.
+> **Fusion 360 açık değilse veya yalnızca `.stl` varsa (ilk tercih — MCP çağrısı gerektirmez):** [stl_mesh_audit.py](./scripts/stl_mesh_audit.py) CLI aracını çalıştır:
+> `python -B "<SKILL_DIR>/scripts/stl_mesh_audit.py" <dosya.stl> --material <FILAMENT> --bed <X Y Z> --json`
+> (`--bed` değerini `printer_profile_memory.py get` → `bed_xyz_mm` alanından al.) Çıktıdaki `critical` listesi doğrudan **KRİTİK**, `warnings` listesi **UYARI** seviyesine eşlenir; `verdict` = `PASS | WARN | FAIL`, çıkış kodu `2` = kritik bulgu. Denetlenenler: su geçirmezlik (açık / manifold dışı kenar), ters normal, birim anomalisi (inch/metre), kopuk gövde, tabla sığma, tabla teması, `>45°` çıkıntı/köprü alanı ve kabuk+doluluk tabanlı gramaj.
 
 ---
 
